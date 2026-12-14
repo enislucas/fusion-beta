@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fusion · Linear Algebra</title>
+<style>
+:root{--ink:#1d2433;--mut:#5d6677;--line:#e0e4ea;--bg:#f5f6f8;--card:#fff;--acc:#3454d1;--ok:#1d8a4a;--bad:#c0392b;--warn:#fbeaea;--good:#e4f3ea}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:880px;margin:0 auto;padding:20px 16px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin:12px 0}
+h1{font-size:28px;margin:6px 0 2px;letter-spacing:-.3px} h2{font-size:19px;margin:0 0 8px}
+.mut{color:var(--mut)} .small{font-size:13.5px}
+button{font:inherit;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;padding:9px 18px;cursor:pointer}
+button.ghost{background:#fff;color:var(--acc)} button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.mat{display:inline-block;vertical-align:middle;margin:2px 4px;border-left:1.6px solid var(--ink);border-right:1.6px solid var(--ink);border-radius:6px;padding:0 3px}
+.mat table{border-collapse:collapse}.mat td{padding:1px 8px;text-align:center;font-variant-numeric:tabular-nums}.mat td.bar{border-left:1px solid var(--ink)}
+.eq{margin:8px 0 8px 20px;font-size:17px}
+.qtext{font-size:17px;margin:6px 0 4px}
+.step{border-top:1px dashed var(--line);padding:12px 0 4px}
+.step .q{margin-bottom:6px}
+input.t{font:inherit;padding:6px 9px;border:1px solid #b7bfcc;border-radius:6px;width:min(100%,420px)}
+input.cell{width:62px;font:inherit;padding:4px 5px;border:1px solid #b7bfcc;border-radius:5px;margin:2px;text-align:center}
+.grid{display:inline-block;border-left:1.6px solid var(--ink);border-right:1.6px solid var(--ink);border-radius:6px;padding:2px 4px;vertical-align:middle}
+.choice label{margin-right:16px;cursor:pointer}
+.hint{font-size:12.5px;color:var(--mut);margin-top:2px}
+.ok{color:var(--ok);font-weight:600} .bad{color:var(--bad);font-weight:600}
+.band{position:relative;height:30px;border-radius:6px;background:linear-gradient(90deg,var(--warn) 0 50%,var(--good) 50% 100%);margin:8px 0 2px}
+.band .rng{position:absolute;top:7px;height:16px;background:rgba(52,84,209,.35);border-radius:8px;transition:all .45s ease}
+.band .mid{position:absolute;top:3px;width:3px;height:24px;background:var(--acc);border-radius:2px;transition:left .45s ease}
+.band .pass{position:absolute;left:50%;top:0;bottom:0;border-left:1.5px dashed #888}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.sticky{position:sticky;top:0;z-index:5}
+table.tp{border-collapse:collapse;width:100%} table.tp td,table.tp th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
+.meter{height:8px;background:#edf0f4;border-radius:4px;overflow:hidden;min-width:90px}.meter i{display:block;height:100%;background:var(--acc)}
+.sol{background:#f7f8fb;border-radius:8px;padding:10px 12px;margin-top:8px}
+details summary{cursor:pointer;color:var(--acc)}
+.consent{background:#f7f8fb;border-radius:10px;padding:12px 14px}
+.timer{font-variant-numeric:tabular-nums}
+.thumbs img{height:84px;margin:6px 6px 0 0;border-radius:6px;border:1px solid var(--line)}
+a{color:var(--acc)}
+.done{color:var(--ok);font-weight:600}.feel button{margin-right:8px;padding:5px 14px}.lvl{font-size:13px;color:var(--mut)}
+@media print{body{background:#fff}.noprint{display:none}.card{border:none;padding:0 0 10px}.pb{page-break-before:always}.space{height:120px}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* Fusion v0.3: an adaptive exam engine with a question bank that writes and grades its own questions.
+   Course pack: first-year linear algebra (no calculator). No dependencies: runs in any browser, and in Node for tests.
+
+   Engine (from the BAOR thesis, simplified):
+   - one ability theta per student, posterior on a grid (EAP), prior from the student's last session widened for learning;
+   - every question has steps; every step is one measurement (partial credit), 2PL/3PL with the difficulty treated as
+     uncertain (ratings, not yet calibrated), which flattens the curve;
+   - the next question maximises information at the current estimate, subject to the blueprint (min/max questions per
+     topic): a partition of topics plus the exam length is laminar, so the greedy with a feasibility check is exact;
+   - a lookahead buffer (questions chosen ahead of time count as given) keeps the exam instant when grading is slow
+     (AI grading of open answers); this pack grades instantly, so it runs with lookahead 0;
+   - practice mode aims at about 70% success and leans towards the student's weak topics. */
+(function (root) {
+'use strict';
+
+/* ---------- 1. Seeded random numbers ---------- */
+function rngFrom(seed) {
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+  r.nz = (lo, hi) => { let v; do v = r.int(lo, hi); while (v === 0); return v; };
+  r.pick = arr => arr[Math.floor(r() * arr.length)];
+  return r;
+}
+
+/* ---------- 2. Linear algebra (floats; answers are small rationals) ---------- */
+const LA = {
+  I: n => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j))),
+  mul: (A, B) => A.map(row => B[0].map((_, j) => row.reduce((s, a, k) => s + a * B[k][j], 0))),
+  mv: (A, x) => A.map(row => row.reduce((s, a, k) => s + a * x[k], 0)),
+  dot: (u, v) => u.reduce((s, a, i) => s + a * v[i], 0),
+  cross: (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+  det(A) {
+    const n = A.length, M = A.map(r => r.slice()); let d = 1;
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-12) return 0;
+      if (p !== c) { [M[p], M[c]] = [M[c], M[p]]; d = -d; }
+      d *= M[c][c];
+      for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; for (let k = c; k < n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return d;
+  },
+  rref(A) {
+    const M = A.map(r => r.slice()), m = M.length, n = M[0].length, piv = []; let row = 0;
+    for (let c = 0; c < n && row < m; c++) {
+      let p = row; for (let r = row + 1; r < m; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-9) continue;
+      [M[p], M[row]] = [M[row], M[p]];
+      const d = M[row][c]; for (let k = 0; k < n; k++) M[row][k] /= d;
+      for (let r = 0; r < m; r++) if (r !== row) { const f = M[r][c]; if (f) for (let k = 0; k < n; k++) M[r][k] -= f * M[row][k]; }
+      piv.push(c); row++;
+    }
+    return { R: M, piv };
+  },
+  rank: A => LA.rref(A).piv.length,
+  inv(A) { const n = A.length, I = LA.I(n); return LA.rref(A.map((r, i) => r.concat(I[i]))).R.map(r => r.slice(n)); },
+  nullBasis(A) {
+    const { R, piv } = LA.rref(A), n = A[0].length, out = [];
+    for (let j = 0; j < n; j++) if (!piv.includes(j)) {
+      const v = Array(n).fill(0); v[j] = 1; piv.forEach((pc, i) => { v[pc] = -R[i][j]; }); out.push(intScale(v));
+    }
+    return out;
+  },
+  /* integer matrix with det +-1 (so its inverse is an integer matrix too), entries of both bounded by maxAbs */
+  unimodular(r, n, maxAbs) {
+    for (let t = 0; t < 20000; t++) {
+      const M = LA.I(n);
+      for (let s = 0; s < 2 * n + 1; s++) {
+        const i = r.int(0, n - 1), j = r.int(0, n - 1); if (i === j) continue;
+        const c = r.nz(-2, 2); for (let k = 0; k < n; k++) M[i][k] += c * M[j][k];
+      }
+      if (r() < 0.3) { const i = r.int(0, n - 1), j = (i + 1) % n; [M[i], M[j]] = [M[j], M[i]]; }
+      const Mi = round(LA.inv(M));
+      const big = Math.max(...M.flat().map(Math.abs), ...Mi.flat().map(Math.abs));
+      const off = M.flat().filter((x, k) => x !== 0 && Math.floor(k / n) !== k % n).length;
+      if (big <= maxAbs && off >= n) return M;
+    }
+    throw new Error('unimodular: none found');
+  }
+};
+const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
+const gcdv = v => v.reduce((g, x) => gcd(g, Math.abs(Math.round(x))), 0);
+const round = A => A.map(row => row.map(x => Math.round(x) + 0));
+function intScale(v) {
+  for (let d = 1; d <= 120; d++) if (v.every(x => Math.abs(x * d - Math.round(x * d)) < 1e-7)) {
+    const w = v.map(x => Math.round(x * d)), g = gcdv(w) || 1; return w.map(x => x / g + 0);
+  }
+  return v;
+}
+const rmat = (r, m, n, lo, hi) => Array.from({ length: m }, () => Array.from({ length: n }, () => r.int(lo, hi)));
+const rvec = (r, n, lo, hi) => Array.from({ length: n }, () => r.int(lo, hi));
+function lowRank(r, m, n, k, maxAbs) {
+  for (let t = 0; t < 20000; t++) {
+    const A = LA.mul(rmat(r, m, k, -2, 2), rmat(r, k, n, -2, 2));
+    if (LA.rank(A) === k && Math.max(...A.flat().map(Math.abs)) <= maxAbs && A.every(row => row.some(x => x))) return A;
+  }
+  throw new Error('lowRank: none found');
+}
+
+/* ---------- 3. Numbers in and out ---------- */
+function fmt(x) {
+  if (Math.abs(x - Math.round(x)) < 1e-9) return String(Math.round(x) + 0);
+  for (let d = 2; d <= 1000; d++) { const n = Math.round(x * d); if (Math.abs(x - n / d) < 1e-9) return n + '/' + d; }
+  return x.toFixed(4);
+}
+const show = x => (typeof x === 'number' ? fmt(x).replace(/-/g, '−') : x);
+const minus = x => (x === 0 ? '' : x > 0 ? ` − ${show(x)}` : ` + ${show(-x)}`);
+const SUP = { 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵' }, SUB = { 1: '₁', 2: '₂', 3: '₃', 4: '₄' };
+const X = ['x₁', 'x₂', 'x₃', 'x₄'];
+function lin(c, names) {
+  let s = '';
+  c.forEach((a, i) => { if (!a) return; const t = (Math.abs(a) === 1 ? '' : Math.abs(a)) + names[i];
+    s += s ? (a < 0 ? ' − ' : ' + ') + t : (a < 0 ? '−' : '') + t; });
+  return s || '0';
+}
+function mat(A, bar) {
+  return '<span class="mat"><table>' + A.map(r => '<tr>' + r.map((x, j) =>
+    `<td${bar === j ? ' class="bar"' : ''}>${show(x)}</td>`).join('') + '</tr>').join('') + '</table></span>';
+}
+const col = v => mat(v.map(x => [x]));
+const vecTxt = v => '(' + v.map(show).join(', ') + ')';
+function parseNum(s) {
+  s = String(s == null ? '' : s).trim().replace(/\s+/g, '').replace(/[−–]/g, '-').replace(',', '.');
+  if (/^[-+]?(\d+\.?\d*|\.\d+)\/[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) { const [a, b] = s.split('/'); return +a / +b; }
+  if (/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return +s;
+  return NaN;
+}
+const splitEntries = s => String(s == null ? '' : s).replace(/[()\[\]{}]/g, ' ').replace(/[−–]/g, '-').split(/[,\s]+/).filter(Boolean);
+const parseVec = s => splitEntries(String(s == null ? '' : s).replace(/;/g, ' ')).map(parseNum);
+const parseMat = s => String(s == null ? '' : s).split(/[;\n]+/).map(r => r.trim()).filter(Boolean).map(r => splitEntries(r).map(parseNum));
+const near = (a, b) => Number.isFinite(a) && Math.abs(a - b) < 1e-6;
+const CHOICE = { y: 'yes', ja: 'yes', n: 'no', nee: 'no', t: 'true', f: 'false', waar: 'true', onwaar: 'false' };
+const normChoice = s => { s = String(s == null ? '' : s).trim().toLowerCase(); return CHOICE[s] || s; };
+
+function checkStep(s, raw) {
+  try {
+    switch (s.type) {
+      case 'num': return near(parseNum(raw), s.ans);
+      case 'vec': { const v = parseVec(raw); return v.length === s.ans.length && v.every((x, i) => near(x, s.ans[i])); }
+      case 'set': { const v = parseVec(raw).sort((a, b) => a - b), t = s.ans.slice().sort((a, b) => a - b);
+        return v.length === t.length && v.every((x, i) => near(x, t[i])); }
+      case 'mat': { const M = parseMat(raw); return M.length === s.ans.length &&
+        M.every((r, i) => r.length === s.ans[i].length && r.every((x, j) => near(x, s.ans[i][j]))); }
+      case 'choice': return normChoice(raw) === s.ans;
+      case 'eigvec': { const v = parseVec(raw); if (v.length !== s.A.length || !v.every(Number.isFinite) || v.every(x => Math.abs(x) < 1e-9)) return false;
+        return LA.mv(s.A, v).every((x, i) => Math.abs(x - s.lam * v[i]) < 1e-6); }
+      case 'parallel': { const v = parseVec(raw); if (v.length !== s.ans.length || !v.every(Number.isFinite) || v.every(x => Math.abs(x) < 1e-9)) return false;
+        return LA.rank([v, s.ans]) === 1; }
+      case 'spanbasis': { const V = parseMat(raw); if (V.length !== s.dim || !V.every(v => v.length === s.G[0].length && v.every(Number.isFinite))) return false;
+        return LA.rank(V) === s.dim && LA.rank(s.G.concat(V)) === s.dim; }
+      case 'basis': { const V = parseMat(raw); if (V.length !== s.dim) return false;
+        if (!V.every(v => v.length === s.A[0].length && v.every(Number.isFinite))) return false;
+        if (!V.every(v => LA.mv(s.A, v).every(x => Math.abs(x) < 1e-6))) return false;
+        return LA.rank(V) === s.dim; }
+    }
+  } catch (e) { return false; }
+  return false;
+}
+/* what to type to get it right (tests, answer keys) */
+function keyOf(s) {
+  switch (s.type) {
+    case 'num': return fmt(s.ans);
+    case 'vec': case 'set': case 'eigvec': case 'parallel': return s.ans.map(fmt).join(', ');
+    case 'mat': return s.ans.map(r => r.map(fmt).join(' ')).join('; ');
+    case 'basis': case 'spanbasis': return s.ans.map(v => v.map(fmt).join(', ')).join('; ');
+    case 'choice': return s.ans;
+  }
+}
+/* how to show the right answer to a student (HTML) */
+function answerHtml(s) {
+  switch (s.type) {
+    case 'num': return show(s.ans);
+    case 'vec': return vecTxt(s.ans);
+    case 'set': return s.ans.map(show).join(', ');
+    case 'mat': return mat(s.ans);
+    case 'choice': return s.ans;
+    case 'eigvec': case 'parallel': return 'any nonzero multiple of ' + vecTxt(s.ans);
+    case 'basis': case 'spanbasis': return s.ans.map(vecTxt).join(', ') + ' (or any other basis of the same space)';
+  }
+}
+function hintOf(s) {
+  return { num: 'a number, e.g. -3 or 5/2', vec: 'one number per box', set: 'one number per box, any order',
+    mat: 'one number per box', choice: '', eigvec: 'one number per box (any nonzero multiple is fine)',
+    parallel: 'one number per box (any nonzero multiple is fine)', spanbasis: 'vectors separated by ;  e.g.  1, 2, 0; 0, 1, 3',
+    basis: 'vectors separated by ;  e.g.  1, 0, -2, 1; 0, 1, 3, 0' }[s.type];
+}
+
+/* ---------- 4. The question bank: 23 families, each writes a fresh question and its solution ---------- */
+const TOPICS = { SYS: 'Linear systems & row reduction', MAT: 'Matrix algebra, inverse & LU', DET: 'Determinants',
+  MAP: 'Linear maps, span & independence', SUB: 'Subspaces, rank & Nul A', EIG: 'Eigenvalues & diagonalisation',
+  ORT: 'Orthogonality & least squares', TF: 'True / false (concepts)' };
+const YN = ['yes', 'no'], TFO = ['true', 'false'];
+const TFBANK = [
+  ['If a 3×3 matrix A has two equal columns, then det A = 0.', 1, 'the columns are linearly dependent, so A is not invertible.', 4],
+  ['If A is n×n and Ax = 0 has only the trivial solution, then Ax = b is consistent for every b.', 1, 'invertible matrix theorem: A then has a pivot in every row.', 4],
+  ['The columns of a 3×4 matrix are linearly dependent.', 1, '4 columns but at most 3 pivots, so there is a free variable.', 3],
+  ['If A is 4×3, then T(x) = Ax can be onto ℝ⁴.', 0, 'at most 3 pivots, so not every one of the 4 rows has a pivot.', 3],
+  ['det(A + B) = det A + det B for all n×n matrices.', 0, 'A = B = I (2×2): det(2I) = 4 but det I + det I = 2.', 4],
+  ['If λ is an eigenvalue of A, then λ² is an eigenvalue of A².', 1, 'Av = λv gives A²v = λAv = λ²v.', 7],
+  ['Every 2×2 matrix with real entries has a real eigenvalue.', 0, 'the rotation [0 −1; 1 0] has λ² + 1 = 0.', 7],
+  ['A 3×3 matrix with 3 distinct eigenvalues is diagonalizable.', 1, 'eigenvectors for distinct eigenvalues are independent: 3 of them form a basis.', 7],
+  ['If A is diagonalizable, then A is invertible.', 0, '[0 0; 0 1] is diagonal (so diagonalizable) but not invertible.', 7],
+  ['If u and v are orthogonal, then ‖u + v‖² = ‖u‖² + ‖v‖².', 1, 'Pythagoras: ‖u + v‖² = ‖u‖² + 2u·v + ‖v‖² and u·v = 0.', 8],
+  ['If the columns of A are linearly independent, Ax = b has a unique least-squares solution.', 1, 'then AᵀA is invertible, so x̂ = (AᵀA)⁻¹Aᵀb.', 8],
+  ['dim Nul A + rank A = the number of rows of A.', 0, 'it equals the number of columns (rank theorem).', 6],
+  ['If AB = AC and A ≠ 0, then B = C.', 0, 'A = [1 0; 0 0], B = [0 0; 0 1], C = 0: AB = AC = 0 but B ≠ C.', 4],
+  ['(AB)ᵀ = AᵀBᵀ for all matrices for which AB is defined.', 0, '(AB)ᵀ = BᵀAᵀ; the order flips (AᵀBᵀ is often not even defined).', 4],
+  ['If A is invertible, then (Aᵀ)⁻¹ = (A⁻¹)ᵀ.', 1, 'Aᵀ(A⁻¹)ᵀ = (A⁻¹A)ᵀ = Iᵀ = I.', 4],
+  ['A set of vectors that contains the zero vector is linearly dependent.', 1, '1·0 = 0 is a nontrivial combination.', 3],
+  ['If v₃ is not a linear combination of v₁ and v₂, then {v₁, v₂, v₃} is linearly independent.', 0, 'v₁ = v₂ = e₁, v₃ = e₂: v₃ is not in their span, yet v₁ − v₂ = 0.', 3],
+  ['Row operations do not change the column space of A.', 0, 'they keep Row A and Nul A, not Col A: [1; 1] → [1; 0] changes the span of the column.', 6],
+  ['Similar matrices have the same eigenvalues.', 1, 'B = P⁻¹AP has det(B − λI) = det(A − λI).', 7],
+  ['The orthogonal projection of y onto a subspace W is the point of W closest to y.', 1, 'best approximation theorem.', 8],
+  ['A linear system with more unknowns than equations always has infinitely many solutions.', 0, 'it can be inconsistent: x₁ + x₂ = 0 and x₁ + x₂ = 1.', 1],
+  ['If Ax = b is consistent, its solutions are one particular solution plus the solutions of Ax = 0.', 1, 'if Ap = b, then Ax = b ⇔ A(x − p) = 0.', 2],
+  ['If b is in Span{v₁, v₂}, then Span{v₁, v₂, b} = Span{v₁, v₂}.', 1, 'b adds nothing new: every combination with b can be rewritten with v₁ and v₂ only.', 2],
+  ['The set of solutions of Ax = b with b ≠ 0 is a subspace.', 0, 'it does not contain the zero vector, since A0 = 0 ≠ b.', 5],
+  ['For an m×n matrix A, Nul A is a subspace of ℝⁿ.', 1, 'it contains 0 and is closed under sums and scalar multiples (A(u + v) = Au + Av, A(cu) = cAu).', 5]
+];
+
+const BANK = [
+  { id: 'sys_param', topic: 'SYS', lesson: 1, b: -0.4, name: 'System with a parameter',
+    gen(r) {
+      const p = r.nz(-3, 3), q = r.int(-5, 5), m = r.nz(-3, 3), h0 = m * p, k0 = m * q;
+      return { html: `Consider the system<div class="eq">${lin([1, p], X)} = ${show(q)}<br>${lin([m], X)} + h·x₂ = k</div>where h and k are real numbers.`,
+        steps: [{ label: 'For which value of h does the system <b>not</b> have a unique solution?', type: 'num', ans: h0 },
+          { label: 'Take that value of h. For which value of k are there infinitely many solutions?', type: 'num', ans: k0, db: 0.3 }],
+        sol: `R₂ − (${show(m)})·R₁ turns row 2 into [0 &nbsp; h${minus(h0)} | k${minus(k0)}]. A unique solution needs a pivot in column 2: h ≠ ${show(h0)}. With h = ${show(h0)} the last row is [0 0 | k${minus(k0)}]: consistent (and then x₂ is free, so infinitely many solutions) exactly when k = ${show(k0)}; for any other k there is no solution.` };
+    } },
+  { id: 'solve3', topic: 'SYS', lesson: 1, b: -0.6, name: 'Solve a 3×3 system',
+    gen(r) {
+      const A = LA.unimodular(r, 3, 5), x = rvec(r, 3, -3, 3), b = LA.mv(A, x);
+      return { html: `Solve the system with augmented matrix ${mat(A.map((row, i) => row.concat(b[i])), 3)}`,
+        steps: [{ label: 'The solution (x₁, x₂, x₃)', type: 'vec', ans: x },
+          { label: 'Does Ax = b have a solution for <b>every</b> b in ℝ³?', type: 'choice', options: YN, ans: 'yes', db: -0.3 }],
+        sol: `Row-reduce to reduced echelon form: x = ${vecTxt(x)} (check: A·x = ${vecTxt(b)}). A has a pivot in every row (det A = ${show(Math.round(LA.det(A)))} ≠ 0), so Ax = b is consistent for every b.` };
+    } },
+  { id: 'matmul', topic: 'MAT', lesson: 3, b: -1.2, name: 'Matrix products',
+    gen(r) {
+      const A = rmat(r, 2, 3, -3, 3), B = rmat(r, 3, 2, -3, 3), AB = LA.mul(A, B), BA = LA.mul(B, A);
+      return { html: `Let A = ${mat(A)} and B = ${mat(B)}.`,
+        steps: [{ label: 'Compute AB.', type: 'mat', ans: AB },
+          { label: 'What is the (2,3) entry of BA (row 2, column 3)?', type: 'num', ans: BA[1][2], db: 0.3 }],
+        sol: `AB = ${mat(AB)} (2×2). BA is 3×3; its (2,3) entry is row 2 of B times column 3 of A: ${B[1].map((x, k) => `(${show(x)})(${show(A[k][2])})`).join(' + ')} = ${show(BA[1][2])}.` };
+    } },
+  { id: 'inv2', topic: 'MAT', lesson: 4, b: -0.7, name: 'Inverse of a 2×2 matrix',
+    gen(r) {
+      let A, d; do { A = rmat(r, 2, 2, -4, 4); d = A[0][0] * A[1][1] - A[0][1] * A[1][0]; } while (![1, -1, 2, -2].includes(d) || !A[0][1] || !A[1][0]);
+      const Ai = [[A[1][1] / d, -A[0][1] / d], [-A[1][0] / d, A[0][0] / d]];
+      return { html: `Let A = ${mat(A)}.`,
+        steps: [{ label: 'det A', type: 'num', ans: d, db: -0.6 }, { label: 'A⁻¹', type: 'mat', ans: Ai }],
+        sol: `det A = (${show(A[0][0])})(${show(A[1][1])}) − (${show(A[0][1])})(${show(A[1][0])}) = ${show(d)}. For A = [a b; c d], A⁻¹ = (1/det A)·[d −b; −c a] = ${mat(Ai)}.` };
+    } },
+  { id: 'inv3', topic: 'MAT', lesson: 4, b: 0.6, name: 'Inverse of a 3×3 matrix',
+    gen(r) {
+      const A = LA.unimodular(r, 3, 4), Ai = round(LA.inv(A)), d = Math.round(LA.det(A));
+      return { html: `Let A = ${mat(A)}.`,
+        steps: [{ label: 'det A', type: 'num', ans: d, db: -0.4 }, { label: 'A⁻¹', type: 'mat', ans: Ai }],
+        sol: `det A = ${show(d)} (cofactor expansion or row reduction). Row-reduce [A | I] to [I | A⁻¹]: A⁻¹ = ${mat(Ai)}. Check: A·A⁻¹ = I.` };
+    } },
+  { id: 'lu', topic: 'MAT', lesson: 4, b: 0.4, name: 'LU factorization',
+    gen(r) {
+      const L = [[1, 0, 0], [r.nz(-3, 3), 1, 0], [r.int(-3, 3), r.nz(-2, 2), 1]];
+      const U = [[r.nz(-3, 3), r.int(-3, 3), r.int(-3, 3)], [0, r.nz(-3, 3), r.int(-3, 3)], [0, 0, r.nz(-3, 3)]], A = LA.mul(L, U);
+      return { html: `Find the LU factorization of A = ${mat(A)}: L unit lower triangular (1s on the diagonal), U an echelon form of A reached without row swaps.`,
+        steps: [{ label: 'L', type: 'mat', ans: L }, { label: 'U', type: 'mat', ans: U, db: -0.2 }],
+        sol: `Reduce A to U with row replacements only and write the multipliers into L: L = ${mat(L)}, U = ${mat(U)}. Check: LU = A.` };
+    } },
+  { id: 'det3', topic: 'DET', lesson: 4, b: -0.2, name: 'Determinant and its properties',
+    gen(r) {
+      let A, d; do { A = rmat(r, 3, 3, -3, 3); A[r.int(0, 2)][r.int(0, 2)] = 0; d = Math.round(LA.det(A)); } while (!d || Math.abs(d) > 40);
+      return { html: `Let A = ${mat(A)}. B is the matrix you get from A by swapping rows 1 and 3 and then multiplying row 2 by 3.`,
+        steps: [{ label: 'det A', type: 'num', ans: d }, { label: 'det(2Aᵀ)', type: 'num', ans: 8 * d, db: 0.3 },
+          { label: 'det B', type: 'num', ans: -3 * d, db: 0.2 }, { label: 'det(A⁻¹)', type: 'num', ans: 1 / d, db: 0.1 }],
+        sol: `Cofactor expansion (along a row or column with a zero) gives det A = ${show(d)}. det(2Aᵀ) = 2³·det Aᵀ = 8·det A = ${show(8 * d)}. A swap flips the sign, scaling a row by 3 multiplies by 3: det B = −3·det A = ${show(-3 * d)}. det(A⁻¹) = 1/det A = ${show(1 / d)}.` };
+    } },
+  { id: 'det4', topic: 'DET', lesson: 4, b: 0.5, name: '4×4 determinant by row reduction',
+    gen(r) {
+      const U = [[r.nz(-2, 2), r.int(-2, 2), r.int(-2, 2), r.int(-2, 2)], [0, r.nz(-2, 2), r.int(-2, 2), r.int(-2, 2)],
+        [0, 0, r.nz(-3, 3), r.int(-2, 2)], [0, 0, 0, r.nz(-2, 2)]];
+      const A = U.map(row => row.slice()), add = (i, j, c) => { for (let k = 0; k < 4; k++) A[i][k] += c * A[j][k]; };
+      add(1, 0, r.nz(-2, 2)); add(2, 0, r.int(-2, 2)); add(3, 1, r.nz(-2, 2));
+      const swap = r() < 0.5; if (swap) [A[2], A[3]] = [A[3], A[2]];
+      const d = U[0][0] * U[1][1] * U[2][2] * U[3][3] * (swap ? -1 : 1);
+      return { html: `Compute the determinant of A = ${mat(A)}.`,
+        steps: [{ label: 'det A', type: 'num', ans: d }],
+        sol: `Row replacements do not change the determinant; a row swap flips its sign. Reducing A gives the triangular matrix ${mat(U)}${swap ? ' after one row swap' : ' (no swap needed)'}, so det A = ${swap ? '−' : ''}(${U.map((_, i) => show(U[i][i])).join(')(')}) = ${show(d)}.` };
+    } },
+  { id: 'onto', topic: 'MAP', lesson: 3, b: 0.0, name: 'One-to-one and onto',
+    gen(r) {
+      const [m, n, k] = r.pick([[3, 2, 2], [2, 3, 2], [3, 3, 2], [3, 3, 3], [2, 2, 1], [3, 2, 1]]), A = lowRank(r, m, n, k, 6);
+      return { html: `Let T: ℝ${SUP[n]} → ℝ${SUP[m]} be the linear transformation T(x) = Ax with A = ${mat(A)}.`,
+        steps: [{ label: 'Is T one-to-one (injective)?', type: 'choice', options: YN, ans: k === n ? 'yes' : 'no' },
+          { label: `Is T onto ℝ${SUP[m]} (surjective)?`, type: 'choice', options: YN, ans: k === m ? 'yes' : 'no' }],
+        sol: `An echelon form of A has ${k} pivot${k > 1 ? 's' : ''}. One-to-one ⇔ a pivot in every column (${n} columns): ${k === n ? 'yes' : 'no'}. Onto ℝ${SUP[m]} ⇔ a pivot in every row (${m} rows): ${k === m ? 'yes' : 'no'}.` };
+    } },
+  { id: 'stdmat', topic: 'MAP', lesson: 3, b: -1.0, name: 'Standard matrix',
+    gen(r) {
+      const n = r.pick([2, 3]), m = 5 - n, xs = X.slice(0, n); let A; do A = rmat(r, m, n, -3, 3); while (!A.every(row => row.some(x => x)));
+      const v = rvec(r, n, -2, 2), Tv = LA.mv(A, v);
+      return { html: `T: ℝ${SUP[n]} → ℝ${SUP[m]} is given by T(${xs.join(', ')}) = (${A.map(row => lin(row, xs)).join(', ')}).`,
+        steps: [{ label: 'The standard matrix of T', type: 'mat', ans: A }, { label: `T(${v.map(show).join(', ')})`, type: 'vec', ans: Tv, db: -0.3 }],
+        sol: `The columns of the standard matrix are T(e₁), …, T(e${SUB[n]}): ${mat(A)}. T(${v.map(show).join(', ')}) = A·${vecTxt(v)} = ${vecTxt(Tv)}.` };
+    } },
+  { id: 'indep', topic: 'MAP', lesson: 3, b: 0.3, name: 'Linear independence with a parameter',
+    gen(r) {
+      let v1, v2; do { v1 = rvec(r, 3, -3, 3); v2 = rvec(r, 3, -3, 3); } while (v1[0] * v2[1] - v1[1] * v2[0] === 0);
+      const s = r.nz(-2, 2), t = r.nz(-2, 2), w = v1.map((x, i) => s * x + t * v2[i]), h0 = w[2];
+      return { html: `Let v₁ = ${col(v1)}, v₂ = ${col(v2)}, v₃ = ${col([w[0], w[1], 'h'])}.`,
+        steps: [{ label: 'For which value of h is {v₁, v₂, v₃} linearly <b>dependent</b>?', type: 'num', ans: h0 },
+          { label: 'For that h, write v₃ = c₁v₁ + c₂v₂. Give (c₁, c₂).', type: 'vec', ans: [s, t], db: 0.2 }],
+        sol: `Write v₃ = c₁v₁ + c₂v₂. The first two entries force c₁ = ${show(s)} and c₂ = ${show(t)}; the third entry then needs h = (${show(s)})(${show(v1[2])}) + (${show(t)})(${show(v2[2])}) = ${show(h0)}. For that h the set is dependent; for every other h, [v₁ v₂ v₃] has 3 pivots and the set is independent.` };
+    } },
+  { id: 'ranknul', topic: 'SUB', lesson: 6, b: -0.3, name: 'Rank, Nul A and a basis',
+    gen(r) {
+      const [m, n, k] = r.pick([[3, 4, 2], [3, 5, 2], [3, 4, 3], [4, 4, 2], [3, 5, 3]]), A = lowRank(r, m, n, k, 6), N = LA.nullBasis(A);
+      return { html: `Let A = ${mat(A)}.`,
+        steps: [{ label: 'rank A', type: 'num', ans: k, db: -0.3 }, { label: 'dim Nul A', type: 'num', ans: n - k, db: -0.1 },
+          { label: 'A basis for Nul A', type: 'basis', A, dim: n - k, ans: N, db: 0.9 }],
+        sol: `An echelon form of A has ${k} pivots: rank A = ${k}, and dim Nul A = ${n} − ${k} = ${n - k} (rank theorem). Solving Ax = 0 in terms of the free variables gives the basis ${N.map(vecTxt).join(', ')}.` };
+    } },
+  { id: 'eig2', topic: 'EIG', lesson: 7, b: -0.1, name: 'Eigenvalues and an eigenvector (2×2)',
+    gen(r) {
+      const P = LA.unimodular(r, 2, 3); let l1, l2; do { l1 = r.int(-3, 4); l2 = r.int(-3, 4); } while (l1 === l2);
+      const A = round(LA.mul(LA.mul(P, [[l1, 0], [0, l2]]), LA.inv(P))), v = [P[0][0], P[1][0]];
+      return { html: `Let A = ${mat(A)}.`,
+        steps: [{ label: 'The eigenvalues of A', type: 'set', ans: [l1, l2] },
+          { label: `An eigenvector of A for λ = ${show(l1)}`, type: 'eigvec', A, lam: l1, ans: v, db: 0.3 }],
+        sol: `det(A − λI) = λ²${minus(l1 + l2)}λ${minus(-l1 * l2)} = (λ${minus(l1)})(λ${minus(l2)}), so λ = ${show(l1)} and λ = ${show(l2)}. Solving (A − (${show(l1)})I)x = 0 gives x = t·${vecTxt(v)}; any nonzero multiple is an eigenvector.` };
+    } },
+  { id: 'eig3', topic: 'EIG', lesson: 7, b: 1.0, name: 'Repeated eigenvalue and diagonalisation (3×3)',
+    gen(r) {
+      let A, lam, mu, diag;
+      for (let t = 0; ; t++) {
+        const P = LA.unimodular(r, 3, 2); lam = r.int(-2, 3); do mu = r.int(-2, 4); while (mu === lam); diag = r() < 0.5;
+        A = round(LA.mul(LA.mul(P, [[lam, diag ? 0 : 1, 0], [0, lam, 0], [0, 0, mu]]), LA.inv(P)));
+        if (Math.max(...A.flat().map(Math.abs)) <= 9 || t > 500) break;
+      }
+      return { html: `Let A = ${mat(A)}. One eigenvalue of A is repeated.`,
+        steps: [{ label: 'The eigenvalues of A, each as often as its multiplicity (e.g. 2, 2, 5)', type: 'set', ans: [lam, lam, mu] },
+          { label: 'The dimension of the eigenspace of the repeated eigenvalue', type: 'num', ans: diag ? 2 : 1, db: -0.2 },
+          { label: 'Is A diagonalizable?', type: 'choice', options: YN, ans: diag ? 'yes' : 'no', db: -0.2 }],
+        sol: `det(A − λI) = −(λ${minus(lam)})²(λ${minus(mu)}), so λ = ${show(lam)} (twice) and λ = ${show(mu)}. A − (${show(lam)})I has rank ${diag ? 1 : 2}, so the eigenspace of ${show(lam)} has dimension 3 − ${diag ? 1 : 2} = ${diag ? 2 : 1}. ${diag ? 'The eigenspace dimensions add up to 2 + 1 = 3: A is diagonalizable.' : 'The eigenspace dimensions add up to 1 + 1 = 2 < 3: A is not diagonalizable.'}` };
+    } },
+  { id: 'power', topic: 'EIG', lesson: 7, b: 0.6, name: 'Diagonalisation and powers',
+    gen(r) {
+      const P = LA.unimodular(r, 2, 2), [l1, l2] = r.pick([[1, -1], [2, 1], [0, 1], [-1, 2], [0, 2], [2, -1]]), k = r.int(3, 5);
+      const D = [[l1, 0], [0, l2]], Dk = [[l1 ** k, 0], [0, l2 ** k]], Pi = round(LA.inv(P));
+      const A = round(LA.mul(LA.mul(P, D), Pi)), Ak = round(LA.mul(LA.mul(P, Dk), Pi));
+      return { html: `Let A = ${mat(A)}.`,
+        steps: [{ label: 'The eigenvalues of A', type: 'set', ans: [l1, l2], db: -0.5 }, { label: `A${SUP[k]} (use A = PDP⁻¹)`, type: 'mat', ans: Ak, db: 0.3 }],
+        sol: `A = PDP⁻¹ with P = ${mat(P)} (eigenvectors as columns) and D = ${mat(D)}. Then A${SUP[k]} = PD${SUP[k]}P⁻¹ = ${mat(P)}${mat(Dk)}${mat(Pi)} = ${mat(Ak)}.` };
+    } },
+  { id: 'projline', topic: 'ORT', lesson: 8, b: -0.3, name: 'Projection onto a line',
+    gen(r) {
+      let u, y; do { u = rvec(r, 3, -2, 2); y = rvec(r, 3, -4, 4); } while (!LA.dot(u, u) || !LA.dot(y, u) || LA.cross(u, y).every(x => !x));
+      const c = LA.dot(y, u) / LA.dot(u, u), p = u.map(x => c * x), z = y.map((x, i) => x - p[i]);
+      return { html: `Let y = ${col(y)} and u = ${col(u)}.`,
+        steps: [{ label: 'ŷ, the orthogonal projection of y onto Span{u}', type: 'vec', ans: p },
+          { label: 'z = y − ŷ, the component of y orthogonal to u', type: 'vec', ans: z, db: 0.1 }],
+        sol: `ŷ = (y·u / u·u)·u = (${show(LA.dot(y, u))}/${show(LA.dot(u, u))})·u = ${vecTxt(p)}. z = y − ŷ = ${vecTxt(z)}; check: z·u = 0.` };
+    } },
+  { id: 'projplane', topic: 'ORT', lesson: 8, b: 0.5, name: 'Projection onto a plane (orthogonal basis)',
+    gen(r) {
+      let u1, u2, y, c1, c2;
+      for (let t = 0; ; t++) {
+        u1 = rvec(r, 3, -2, 2); u2 = LA.cross(u1, rvec(r, 3, -2, 2)); const g = gcdv(u2);
+        if (!g || !LA.dot(u1, u1)) continue; u2 = u2.map(x => x / g + 0); if (Math.max(...u2.map(Math.abs)) > 5) continue;
+        y = rvec(r, 3, -4, 4); if (!LA.dot(y, u1) || !LA.dot(y, u2) || !LA.dot(y, LA.cross(u1, u2))) continue;
+        c1 = LA.dot(y, u1) / LA.dot(u1, u1); c2 = LA.dot(y, u2) / LA.dot(u2, u2);
+        if ((Number.isInteger(c1 * 6) && Number.isInteger(Math.round(c2 * 6 * 1e9) / 1e9)) || t > 3000) break;
+      }
+      const p = u1.map((x, i) => c1 * x + c2 * u2[i]), z = y.map((x, i) => x - p[i]), d2 = LA.dot(z, z);
+      return { html: `Let u₁ = ${col(u1)}, u₂ = ${col(u2)} and y = ${col(y)}. The vectors u₁ and u₂ are orthogonal; W = Span{u₁, u₂}.`,
+        steps: [{ label: 'The orthogonal projection of y onto W', type: 'vec', ans: p },
+          { label: 'The distance from y to W, <b>squared</b>', type: 'num', ans: d2, db: 0.3 }],
+        sol: `ŷ = (y·u₁/u₁·u₁)u₁ + (y·u₂/u₂·u₂)u₂ = (${show(LA.dot(y, u1))}/${show(LA.dot(u1, u1))})u₁ + (${show(LA.dot(y, u2))}/${show(LA.dot(u2, u2))})u₂ = ${vecTxt(p)}. The distance is ‖y − ŷ‖ with y − ŷ = ${vecTxt(z)}, so its square is ${show(d2)}.` };
+    } },
+  { id: 'lsq', topic: 'ORT', lesson: 8, b: 0.4, name: 'Least-squares line',
+    gen(r) {
+      const xs = r.pick([[-1, 0, 1], [-2, -1, 1, 2], [-2, 0, 2], [-3, -1, 1, 3]]), ys = xs.map(() => r.int(-3, 6));
+      const n = xs.length, sx2 = xs.reduce((s, x) => s + x * x, 0), sy = ys.reduce((s, y) => s + y, 0), sxy = xs.reduce((s, x, i) => s + x * ys[i], 0);
+      const XtX = [[n, 0], [0, sx2]], Xty = [sy, sxy], beta = [sy / n, sxy / sx2];
+      return { html: `Find the least-squares line y = β₀ + β₁x for the points ${xs.map((x, i) => `(${show(x)}, ${show(ys[i])})`).join(', ')}. Use the design matrix X with rows [1 xᵢ].`,
+        steps: [{ label: 'XᵀX', type: 'mat', ans: XtX, db: -0.4 }, { label: 'Xᵀy', type: 'vec', ans: Xty, db: -0.4 }, { label: '(β₀, β₁)', type: 'vec', ans: beta }],
+        sol: `XᵀX = ${mat(XtX)} and Xᵀy = ${vecTxt(Xty)}. The normal equations XᵀXβ = Xᵀy give β₀ = ${show(sy)}/${n} = ${show(beta[0])} and β₁ = ${show(sxy)}/${sx2} = ${show(beta[1])}.` };
+    } },
+  { id: 'cramer', topic: 'DET', lesson: 4, b: 0.1, name: "Cramer's rule",
+    gen(r) {
+      let A, d; do { A = rmat(r, 3, 3, -3, 3); A[r.int(0, 2)][r.int(0, 2)] = 0; d = Math.round(LA.det(A)); } while (!d || Math.abs(d) > 15);
+      const b = rvec(r, 3, -4, 4), i = r.int(0, 2), Ai = A.map((row, k) => row.map((x, j) => (j === i ? b[k] : x))), di = Math.round(LA.det(Ai));
+      return { html: `Use Cramer's rule for the system with augmented matrix ${mat(A.map((row, k) => row.concat(b[k])), 3)}`,
+        steps: [{ label: 'det A', type: 'num', ans: d, db: -0.3 }, { label: `det A${SUB[i + 1]}(b) (column ${i + 1} of A replaced by b)`, type: 'num', ans: di },
+          { label: `x${SUB[i + 1]}`, type: 'num', ans: di / d, xi: i, db: 0.1 }],
+        sol: `det A = ${show(d)}. Replacing column ${i + 1} by b gives A${SUB[i + 1]}(b) = ${mat(Ai)} with determinant ${show(di)}. Cramer: x${SUB[i + 1]} = det A${SUB[i + 1]}(b) / det A = ${show(di)}/${show(d)} = ${show(di / d)}.` };
+    } },
+  { id: 'colrow', topic: 'SUB', lesson: 6, b: 0.4, name: 'Bases of Col A and Row A',
+    gen(r) {
+      const [m, n, k] = r.pick([[3, 4, 2], [3, 3, 2], [4, 3, 2], [3, 4, 3], [4, 4, 3]]), A = lowRank(r, m, n, k, 6), { R, piv } = LA.rref(A);
+      const C = piv.map(j => A.map(row => row[j])), Rw = R.slice(0, k).map(intScale), AT = A[0].map((_, j) => A.map(row => row[j]));
+      return { html: `Let A = ${mat(A)}.`,
+        steps: [{ label: 'A basis for Col A', type: 'spanbasis', G: AT, dim: k, ans: C }, { label: 'A basis for Row A', type: 'spanbasis', G: A, dim: k, ans: Rw, db: 0.2 }],
+        sol: `Row-reduce A: the pivots are in column${k > 1 ? 's' : ''} ${piv.map(j => j + 1).join(', ')}. A basis for Col A is the pivot columns of A itself (not of the echelon form): ${C.map(vecTxt).join(', ')}. A basis for Row A is the nonzero rows of an echelon form, e.g. ${Rw.map(vecTxt).join(', ')}. Both have dimension rank A = ${k}.` };
+    } },
+  { id: 'eigspace', topic: 'EIG', lesson: 7, b: 0.7, name: 'Basis of an eigenspace (3×3)',
+    gen(r) {
+      let A, lam, mu;
+      for (let t = 0; ; t++) {
+        const P = LA.unimodular(r, 3, 2); lam = r.int(-2, 3); do mu = r.int(-2, 4); while (mu === lam);
+        A = round(LA.mul(LA.mul(P, [[lam, 0, 0], [0, lam, 0], [0, 0, mu]]), LA.inv(P)));
+        if (Math.max(...A.flat().map(Math.abs)) <= 9 || t > 500) break;
+      }
+      const M = A.map((row, i) => row.map((x, j) => x - (i === j ? lam : 0))), N = LA.nullBasis(M), Mu = A.map((row, i) => row.map((x, j) => x - (i === j ? mu : 0)));
+      return { html: `Let A = ${mat(A)}. You are told that λ = ${show(lam)} is an eigenvalue of A.`,
+        steps: [{ label: `A basis for the eigenspace of λ = ${show(lam)}`, type: 'basis', A: M, dim: 2, ans: N },
+          { label: 'The other eigenvalue of A (hint: the trace)', type: 'num', ans: mu, db: -0.2 },
+          { label: 'An eigenvector for that other eigenvalue', type: 'eigvec', A, lam: mu, ans: LA.nullBasis(Mu)[0], db: 0.2 }],
+        sol: `A − (${show(lam)})I = ${mat(M)} has rank 1, so the eigenspace is 2-dimensional: solving (A − (${show(lam)})I)x = 0 gives the basis ${N.map(vecTxt).join(', ')}. The trace is the sum of the eigenvalues: ${show(lam)} + ${show(lam)} + μ = ${show(2 * lam + mu)}, so μ = ${show(mu)}, with eigenvector ${vecTxt(LA.nullBasis(Mu)[0])} (any nonzero multiple).` };
+    } },
+  { id: 'gram', topic: 'ORT', lesson: 8, b: 0.3, name: 'Gram–Schmidt',
+    gen(r) {
+      let x1, x2; do { x1 = rvec(r, 3, -2, 2); x2 = rvec(r, 3, -3, 3); } while (!LA.dot(x1, x1) || !LA.dot(x1, x2) || LA.cross(x1, x2).every(x => !x));
+      const c = LA.dot(x2, x1) / LA.dot(x1, x1), v2 = x2.map((x, i) => x - c * x1[i]), v2i = intScale(v2);
+      return { html: `Let x₁ = ${col(x1)} and x₂ = ${col(x2)}. Use the Gram–Schmidt process to turn {x₁, x₂} into an orthogonal basis {v₁, v₂} of W = Span{x₁, x₂}, with v₁ = x₁.`,
+        steps: [{ label: 'v₂', type: 'parallel', ans: v2i }, { label: 'The coefficient (x₂·v₁)/(v₁·v₁) that you subtract', type: 'num', ans: c, db: -0.4 }],
+        sol: `v₂ = x₂ − (x₂·v₁ / v₁·v₁)·v₁ = x₂ − (${show(LA.dot(x2, x1))}/${show(LA.dot(x1, x1))})·v₁ = ${vecTxt(v2)}${v2.some(x => !Number.isInteger(x)) ? `; scaling is allowed, e.g. ${vecTxt(v2i)}` : ''}. Check: v₁·v₂ = 0.` };
+    } },
+  { id: 'tf', topic: 'TF', lesson: 1, b: 0.2, name: 'True or false',
+    gen(r, ctx = {}) {
+      const pool = TFBANK.filter(s => s[3] <= (ctx.through || 99)), i = r.int(0, pool.length - 1); let j; do j = r.int(0, pool.length - 1); while (j === i);
+      const S = [pool[i], pool[j]];
+      return { html: 'True or false? (On the real exam you also give a reason or a counterexample: think of yours before you answer.)',
+        steps: S.map(s => ({ label: s[0], type: 'choice', options: TFO, ans: s[1] ? 'true' : 'false' })),
+        sol: S.map(s => `“${s[0]}” <b>${s[1] ? 'True' : 'False'}</b>: ${s[2]}`).join('<br>') };
+    } }
+];
+
+/* ---------- 5. Measurement model ---------- */
+const IRT = { a: 1.5, sdB: 0.7, grid: Array.from({ length: 161 }, (_, i) => -4 + i * 0.05) };
+const aOf = sd => IRT.a / Math.sqrt(1 + Math.PI * IRT.a ** 2 * sd ** 2 / 8); // uncertain difficulty: flatter curve
+IRT.aEff = aOf(IRT.sdB);
+const pStep = (th, b, c, sd = IRT.sdB) => c + (1 - c) / (1 + Math.exp(-aOf(sd) * (th - b)));
+function infoStep(th, b, c, sd = IRT.sdB) { const a = aOf(sd), P = pStep(th, b, c, sd); return a * a * ((P - c) / (1 - c)) ** 2 * (1 - P) / P; }
+const cOf = s => (s.type === 'choice' ? 1 / s.options.length : 0);
+const PROFILE = {}; for (const f of BANK) PROFILE[f.id] = f.gen(rngFrom(7)).steps.map(s => ({ db: s.db || 0, c: cOf(s) }));
+
+/* The difficulty of every step of every family: it starts at the hand rating (uncertain, sd 0.7) and is learned from
+   answers. Each answer updates the difficulty on a grid, integrating over the student's ability in that topic, then the
+   ability is updated with the refreshed difficulty (alternating, Elo-like). With one student difficulty and ability are
+   partly confounded and the hand rating anchors it; with many students (pooled files) it becomes a real calibration. */
+function defaultCalib() {
+  const c = {}; for (const f of BANK) PROFILE[f.id].forEach((s, i) => { c[`${f.id}:${i}`] = { mu: f.b + s.db, sd: IRT.sdB, n: 0, ok: 0, mu0: f.b + s.db }; });
+  return c;
+}
+function loadCalib(saved) { const c = defaultCalib(); for (const k in saved || {}) if (c[k]) Object.assign(c[k], saved[k]); return c; }
+function learnDifficulty(cal, ab, c, ok) {
+  const w = ab.w(), G = IRT.grid;
+  const lp = G.map(b => {
+    let s = 0; for (let i = 0; i < G.length; i++) if (w[i] > 1e-7) { const P = c + (1 - c) / (1 + Math.exp(-IRT.a * (G[i] - b))); s += w[i] * (ok ? P : 1 - P); }
+    return -0.5 * ((b - cal.mu) / cal.sd) ** 2 + Math.log(Math.max(s, 1e-300));
+  });
+  const m = Math.max(...lp), p = lp.map(x => Math.exp(x - m)), z = p.reduce((a, b) => a + b, 0);
+  const mu = G.reduce((s, b, i) => s + b * p[i], 0) / z, v = G.reduce((s, b, i) => s + (b - mu) ** 2 * p[i], 0) / z;
+  cal.mu = mu; cal.sd = Math.max(0.2, Math.sqrt(v)); cal.n++; cal.ok += ok ? 1 : 0;
+}
+const DEFAULT_CAL = defaultCalib();
+/* rough grade on a set of families: 1 + 9 x the expected share of steps right */
+function gradeOf(th, cal, fams) {
+  cal = cal || DEFAULT_CAL; fams = fams || BANK; let s = 0, n = 0;
+  for (const f of fams) PROFILE[f.id].forEach((st, i) => { const k = cal[`${f.id}:${i}`]; s += pStep(th, k.mu, st.c, k.sd); n++; });
+  return 1 + 9 * s / n;
+}
+class Ability {
+  constructor(mean = 0, sd = 1) { this.lp = IRT.grid.map(t => -0.5 * ((t - mean) / sd) ** 2); }
+  update(b, c, ok, sd = IRT.sdB) { IRT.grid.forEach((t, i) => { const P = pStep(t, b, c, sd); this.lp[i] += Math.log(ok ? P : 1 - P); }); }
+  w() { const m = Math.max(...this.lp), w = this.lp.map(x => Math.exp(x - m)), s = w.reduce((a, b) => a + b, 0); return w.map(x => x / s); }
+  mean() { const w = this.w(); return IRT.grid.reduce((s, t, i) => s + t * w[i], 0); }
+  sd() { const w = this.w(), m = this.mean(); return Math.sqrt(IRT.grid.reduce((s, t, i) => s + (t - m) ** 2 * w[i], 0)); }
+  quantile(q) { const w = this.w(); let s = 0; for (let i = 0; i < w.length; i++) { s += w[i]; if (s >= q) return IRT.grid[i]; } return IRT.grid[IRT.grid.length - 1]; }
+  snap() { return { mean: this.mean(), sd: this.sd() }; }
+  grade(cal, fams) {
+    const w = this.w();
+    return { mid: gradeOf(this.mean(), cal, fams), lo: gradeOf(this.quantile(0.1), cal, fams), hi: gradeOf(this.quantile(0.9), cal, fams),
+      pass: IRT.grid.reduce((s, t, i) => s + (w[i] > 1e-6 && gradeOf(t, cal, fams) >= 5.5 ? w[i] : 0), 0) };
+  }
+}
+
+/* ---------- 6. Lessons, diagnostic mocks and live sessions ---------- */
+const LESSONS = ['', 'Linear systems, row reduction and span', 'Proofs, span proofs and solution sets', 'Independence, linear maps and their matrices',
+  'Inverse, LU factorization and determinants', 'Vector spaces, subspaces, Nul A and Col A', 'Bases, dimension and rank',
+  'Eigenvalues, eigenvectors and diagonalization', 'Orthogonality and least squares', 'Exam practice', 'Final drill'];
+const famsThrough = L => BANK.filter(f => f.lesson <= L);
+const QUOTA = { SYS: 2, MAT: 3, DET: 2, MAP: 2, SUB: 2, EIG: 2, ORT: 2, TF: 1 };
+const MOCK_THROUGH = 6; // the two diagnostic mocks are fixed: lessons 1 to 6, the lessons taught by 14 Dec 2026
+function shuffle(a, r) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+/* two fixed mocks in course order; together they cover every question type taught so far (B first takes what A left out) */
+function fixedMocks(through = MOCK_THROUGH, seeds = [1, 2]) {
+  const fams = famsThrough(through), seen = new Set();
+  return seeds.map(seed => {
+    const r = rngFrom(seed * 1009 + through), pick = [];
+    for (const t of Object.keys(TOPICS)) {
+      const pool = fams.filter(f => f.topic === t), q = Math.min(QUOTA[t], pool.length);
+      pick.push(...shuffle(pool.filter(f => !seen.has(f.id)), r).concat(shuffle(pool.filter(f => seen.has(f.id)), r)).slice(0, q));
+    }
+    pick.forEach(f => seen.add(f.id));
+    return pick.map(f => Object.assign({ fam: f.id, topic: f.topic, name: f.name }, f.gen(r, { through })));
+  });
+}
+class Session {
+  /* o: { mode: 'fixed' | 'live', seed, through, calib, prior: {mean, sd, topic: {T: {mean, sd}}}, items (fixed), n (live) } */
+  constructor(o) {
+    this.mode = o.mode; this.r = rngFrom(o.seed || 1); this.through = o.through || 99; this.cal = o.calib || loadCalib();
+    this.fams = famsThrough(this.through); this.topics = Object.keys(TOPICS).filter(t => this.fams.some(f => f.topic === t));
+    const pr = o.prior || {}; this.ab = new Ability(pr.mean ?? 0, pr.sd ?? 1); this.tab = {};
+    for (const t of this.topics) { const q = (pr.topic || {})[t]; this.tab[t] = q ? new Ability(q.mean, q.sd) : new Ability(this.ab.mean(), Math.hypot(this.ab.sd(), 0.5)); }
+    this.fixed = o.items || null; this.n = this.fixed ? this.fixed.length : (o.n || 12);
+    this.learn = !!o.learn;       // move the difficulties used to measure (only right when many students are pooled)
+    this.shadow = o.shadow || null; // learn difficulties from these answers into a separate record, to pool later
+    this.feedback = this.fixed ? 'end' : 'each'; this.given = 0; this.queue = []; this.items = []; this.recent = [];
+  }
+  topicFams(t) { return this.fams.filter(f => f.topic === t); }
+  mastery(t) { return (gradeOf(this.tab[t].mean(), this.cal, this.topicFams(t)) - 1) / 9; } // expected share right, typical question
+  prep(f, inst) {
+    inst.steps.forEach((s, i) => { s.key = `${f.id}:${i}`; const k = this.cal[s.key]; s.b = k.mu; s.sd = k.sd; s.c = cOf(s); });
+    return Object.assign({}, inst, { fam: f.id, topic: f.topic, name: f.name, thetaAtSelect: this.ab.mean() });
+  }
+  /* live: aim at about 65% success in the topic, lean to weak and still-uncertain topics, prefer informative questions,
+     never repeat a question type within the last five */
+  select() {
+    if (this.given >= this.n) return null;
+    if (this.fixed) { const it = this.fixed[this.given++]; return this.prep(BANK.find(f => f.id === it.fam), it); }
+    let best = null, bs = -Infinity;
+    for (const f of this.fams) {
+      if (this.recent.includes(f.id)) continue;
+      const tab = this.tab[f.topic], th = tab.mean(), st = PROFILE[f.id].map((s, i) => ({ k: this.cal[`${f.id}:${i}`], c: s.c }));
+      const p = st.reduce((s, x) => s + pStep(th, x.k.mu, x.c, x.k.sd), 0) / st.length;
+      const info = st.reduce((s, x) => s + infoStep(th, x.k.mu, x.c, x.k.sd), 0) / st.length;
+      const sc = -Math.abs(p - 0.65) + 0.3 * (1 - this.mastery(f.topic)) + 0.2 * tab.sd() + 0.3 * info + 0.05 * this.r();
+      if (sc > bs) { bs = sc; best = f; }
+    }
+    if (!best) { this.recent = []; return this.select(); }
+    this.recent.push(best.id); if (this.recent.length > Math.min(5, this.fams.length - 1)) this.recent.shift();
+    this.given++; return this.prep(best, best.gen(this.r, { through: this.through }));
+  }
+  next(lookahead = 0) {
+    while (this.queue.length < 1 + lookahead) { const it = this.select(); if (!it) break; this.queue.push(it); }
+    return this.queue.shift() || null;
+  }
+  answer(item, raws, secs) {
+    item.raws = raws; item.secs = secs; item.results = item.steps.map((s, i) => checkStep(s, raws[i]));
+    const tab = this.tab[item.topic];
+    item.steps.forEach((s, i) => {
+      const ok = item.results[i], k = this.cal[s.key];
+      if (this.shadow && this.shadow[s.key]) learnDifficulty(this.shadow[s.key], tab, s.c, ok); // 1. how hard is this step really? (recorded)
+      if (this.learn) learnDifficulty(k, tab, s.c, ok);
+      this.ab.update(k.mu, s.c, ok, k.sd); tab.update(k.mu, s.c, ok, k.sd); // 2. where is she, overall and in this topic?
+    });
+    this.items.push(item); return item.results;
+  }
+  stop() { this.n = this.given; this.queue = []; }
+  profile() { const topic = {}; for (const t of this.topics) topic[t] = this.tab[t].snap(); return Object.assign(this.ab.snap(), { topic }); }
+  summary() {
+    const topics = {};
+    for (const t of this.topics) topics[t] = { ok: 0, n: 0, mastery: this.mastery(t), sd: this.tab[t].sd() };
+    for (const it of this.items) it.results.forEach(x => { topics[it.topic].n++; topics[it.topic].ok += x ? 1 : 0; });
+    return Object.assign({ theta: this.ab.mean(), sd: this.ab.sd(), topics }, this.ab.grade(this.cal, this.fams));
+  }
+}
+
+/* pool exported session files of many students into one calibration: replay every student's answers in time order,
+   learning the difficulties jointly (in simulation: error 0.87 -> 0.29 with 40 students) */
+function replayCalib(records, base) {
+  const cal = loadCalib(base), by = {};
+  for (const r of records.slice().sort((a, b) => String(a.finished).localeCompare(String(b.finished)))) (by[r.anon] = by[r.anon] || []).push(r);
+  for (const id in by) {
+    const ab = new Ability(), tab = {};
+    for (const r of by[id]) for (const it of r.items || []) {
+      const T = tab[it.topic] || (tab[it.topic] = new Ability(ab.mean(), Math.hypot(ab.sd(), 0.5)));
+      for (const s of it.steps) { const k = cal[s.key]; if (!k) continue; learnDifficulty(k, T, s.c, !!s.right); ab.update(k.mu, s.c, !!s.right, k.sd); T.update(k.mu, s.c, !!s.right, k.sd); }
+    }
+  }
+  return cal;
+}
+
+const api = { rngFrom, LA, fmt, show, parseNum, parseVec, parseMat, checkStep, keyOf, answerHtml, hintOf, mat,
+  TOPICS, BANK, TFBANK, IRT, pStep, infoStep, gradeOf, Ability, Session, LESSONS, famsThrough, fixedMocks, MOCK_THROUGH,
+  defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.3.0' };
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fusion = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+'use strict';
+const F = window.Fusion, LOOKAHEAD = 0; // 1 when grading goes through an AI: the next question is then ready while the last is graded
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const KEY = 'fusion.linalg.v2';
+const store = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } },
+  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} } };
+const save = fn => { const h = store.get(); fn(h); store.set(h); };
+const BANK_CAL = () => F.loadCalib(window.FUSION_CALIB || null); // pooled calibration when one is built in, else the hand ratings
+const MOCKS = F.fixedMocks(F.MOCK_THROUGH), NAMES = ['A', 'B'];
+const TUTOR = 'your tutor';
+let PHOTOS = [];
+const TOPIC_LESSON = { SYS: 'lesson 1', MAP: 'lessons 2 and 3', MAT: 'lessons 3 and 4', DET: 'lesson 4', SUB: 'lessons 5 and 6', EIG: 'lesson 7', ORT: 'lesson 8', TF: 'all lessons' };
+let S = null, cur = null, t0 = 0, startedAt = null, tick = null;
+const g1 = x => (Math.round(x * 10) / 10).toFixed(1), pct = x => Math.round(100 * x) + '%';
+const level = m => (m >= 0.75 ? 'strong' : m >= 0.5 ? 'getting there' : 'needs work');
+const through = () => store.get().through || F.MOCK_THROUGH;
+const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function anonId() { const h = store.get(); if (!h.anon) { h.anon = 'a' + Math.random().toString(36).slice(2, 10); store.set(h); } return h.anon; }
+/* one file for the tutor: on a phone the share sheet (WhatsApp & co), otherwise a download */
+async function sendFile(obj, name) {
+  const file = new File([JSON.stringify(obj)], name + '.txt', { type: 'text/plain' });
+  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  try { if (phone && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Fusion' }); return; } }
+  catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+}
+/* photos of her written work, shrunk in the browser (max 1600 px, JPEG) so the file stays small */
+function addPhotos(files, done) {
+  [...files].forEach(f => {
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => { const s = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      PHOTOS.push({ name: f.name, data: c.toDataURL('image/jpeg', 0.72) }); URL.revokeObjectURL(url); done(); };
+    img.onerror = () => { alert(`"${f.name}" could not be opened here. Take the photo again as JPG, or send it to ${TUTOR} directly.`); };
+    img.src = url;
+  });
+}
+
+/* ---------- start page ---------- */
+function whereCard(h) {
+  const pr = h.profile; if (!pr || !pr.topic) return '';
+  const cal = BANK_CAL(), fams = F.BANK;
+  const rows = Object.keys(F.TOPICS).filter(t => pr.topic[t]).map(t => [t, (F.gradeOf(pr.topic[t].mean, cal, fams.filter(f => f.topic === t)) - 1) / 9]);
+  return `<div class="card"><h2>Where you are now</h2><div class="mut small">Your chance of getting a typical step right, per topic. It updates after every answer.</div>
+    <table class="tp">${rows.map(([t, m]) => `<tr><td>${F.TOPICS[t]}</td><td style="width:38%"><div class="meter"><i style="width:${pct(m)}"></i></div></td><td>${pct(m)}</td><td class="lvl">${level(m)}</td></tr>`).join('')}</table></div>`;
+}
+function home() {
+  clearInterval(tick);
+  const h = store.get(), done = h.mocks || {}, L = through(), consent = h.consent ?? null;
+  const mockCard = (k, i) => { const d = done[k];
+    return `<div class="card"><div class="mut small">Step ${i + 1} · diagnostic</div><h2>Mock exam ${k} ${d ? '<span class="done">✓ done</span>' : ''}</h2>
+      <div>${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH} (only what we covered), in course order, like a real paper. Answers and worked solutions at the end. No calculator.</div>
+      ${d ? `<div class="mut small">Done ${d.date.slice(0, 10)}: ${d.right}/${d.steps} steps right.</div>` : ''}
+      <div class="row"><button ${i === 1 && !done.A ? 'class="ghost"' : ''} data-go="${k}">${d ? 'Do it again' : 'Start mock ' + k}</button><span class="mut small">about 60 to 90 minutes · same paper as the PDF</span></div></div>`; };
+  const ready = done.A && done.B;
+  $('#app').innerHTML = `<h1>Fusion <span class="mut" style="font-weight:400">· Linear Algebra</span></h1>
+  <div class="mut">Beta. First the two diagnostic mocks, to see where you are. Then Fusion live opens: it adapts to you, question by question, as often as you like.</div>
+  ${whereCard(h)}
+  <div class="card"><b>How to do the mocks.</b> Work on paper (no calculator), type your final answers here, then add photos of your paper at the end: ${TUTOR} grades your written work too.
+    Prefer paper only? <a href="mocks.pdf" download>Download both mocks (one PDF, questions only)</a>.</div>
+  ${mockCard('A', 0)}${mockCard('B', 1)}
+  <div class="card"><div class="mut small">Step 3 · live</div><h2>Fusion live</h2>
+    <div>Questions picked for you one at a time from lessons 1 to ${L}: more where you're weak, at a level where you get most right but not all. Feedback and the worked solution after each one. Stop whenever you want.</div>
+    <div class="row">${ready ? '<button data-go="live">Start Fusion live</button><span class="mut small">rounds of up to 12 questions, as many as you like</span>' : '<button disabled>Opens after mocks A and B</button>'}</div></div>
+  ${(h.sessions || []).length ? `<div class="card"><b>Send your progress to ${TUTOR}</b> <span class="mut small">one file with all your sessions so far</span><div class="row"><button class="ghost" id="all">Send progress</button></div></div>` : ''}
+  <div class="card consent"><b>Quick question</b>
+    <div style="margin:4px 0 8px">Can I use your answers to train the AI behind Fusion? Anonymous: no name, nothing that leads back to you. Saying no changes nothing.</div>
+    <label><input type="radio" name="c" value="yes" ${consent === true ? 'checked' : ''}> Yes, go ahead</label>&nbsp;&nbsp;
+    <label><input type="radio" name="c" value="no" ${consent === false ? 'checked' : ''}> No thanks</label></div>
+  <details class="small mut"><summary>How does it work?</summary>
+    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. It also keeps track of how hard each question type really is, so it gets sharper over time. Everything stays on this device.</p>
+    <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry.</p></details>
+  <details class="small mut"><summary>Settings (for ${TUTOR})</summary>
+    <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>lessons 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
+    <p><button class="ghost" id="reset">Reset this device</button></p></details>`;
+  $$('input[name=c]').forEach(i => i.onchange = () => { save(h => { h.consent = i.value === 'yes'; }); home(); });
+  $$('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
+  $('#thr').onchange = e => { save(h => { h.through = +e.target.value; }); home(); };
+  if ($('#all')) $('#all').onclick = () => { const h = store.get(); sendFile({ anon: anonId(), consent: h.consent ?? null, sessions: h.sessions || [], calibLearned: h.calibLearned || null }, `fusion_${anonId()}_progress_${new Date().toISOString().slice(0, 10)}`); };
+  $('#reset').onclick = () => { if (confirm('Delete all Fusion data on this device?')) { localStorage.removeItem(KEY); home(); } };
+}
+
+function start(go) {
+  const h = store.get(), pr = h.profile, wid = q => ({ mean: q.mean, sd: Math.min(1.2, Math.hypot(q.sd, 0.3)) });
+  // memory across sessions: start from her last picture, widened a little because she keeps learning
+  const prior = pr ? Object.assign(wid(pr), { topic: Object.fromEntries(Object.entries(pr.topic || {}).map(([t, q]) => [t, wid(q)])) }) : null;
+  const live = go === 'live';
+  S = new F.Session({ mode: live ? 'live' : 'fixed', seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, through: live ? through() : F.MOCK_THROUGH,
+    calib: BANK_CAL(), shadow: F.loadCalib(h.calibLearned), prior, items: live ? null : MOCKS[NAMES.indexOf(go)], n: 12 });
+  S.go = go; PHOTOS = []; startedAt = new Date().toISOString(); S.t00 = Date.now();
+  clearInterval(tick); tick = setInterval(() => { const el = $('#clock'); if (el) el.textContent = clock(); }, 1000);
+  nextQ();
+}
+const clock = () => { const s = Math.floor((Date.now() - S.t00) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const persist = () => save(h => { h.profile = S.profile(); h.calibLearned = S.shadow; });
+
+/* ---------- live grade band ---------- */
+function band(title) {
+  const g = S.ab.grade(S.cal, S.fams), pos = x => `${(Math.min(10, Math.max(1, x)) - 1) / 9 * 100}%`;
+  return `<div class="card sticky noprint"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+    <div><b>${title || 'Expected grade'}</b> <span class="mut small">on lessons 1 to ${S.through} · likely ${g1(g.lo)} to ${g1(g.hi)} · chance to pass ${pct(g.pass)}</span></div>
+    <div class="mut small timer">${S.go === 'live' ? 'live' : 'mock ' + S.go} · ${S.items.length}/${S.n} · <span id="clock">${clock()}</span></div></div>
+    <div class="band"><div class="pass"></div><div class="rng" style="left:${pos(g.lo)};width:calc(${pos(g.hi)} - ${pos(g.lo)})"></div><div class="mid" style="left:${pos(g.mid)}"></div></div>
+    <div class="ticks">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => `<span>${x}</span>`).join('')}</div></div>`;
+}
+
+/* ---------- a question ---------- */
+function inputFor(s, i) {
+  const cells = (n, row) => Array.from({ length: n }, (_, j) => `<input class="cell" data-s="${i}" data-r="${row}" data-c="${j}" autocomplete="off">`).join('');
+  switch (s.type) {
+    case 'num': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off">`;
+    case 'vec': case 'set': case 'eigvec': case 'parallel': return `(${cells(s.ans.length, 0)})`;
+    case 'mat': return `<span class="grid">${s.ans.map((r, k) => `<div>${cells(r.length, k)}</div>`).join('')}</span>`;
+    case 'basis': case 'spanbasis': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="1, 0, -2; 0, 1, 3">`;
+    case 'choice': return `<span class="choice">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${o}"> ${o}</label>`).join('')}</span>`;
+  }
+}
+function readRaw(s, i) {
+  if (s.type === 'choice') { const c = $(`input[name=s${i}]:checked`); return c ? c.value : ''; }
+  const rows = {}; $$(`[data-s="${i}"]`).forEach(el => { (rows[el.dataset.r] = rows[el.dataset.r] || [])[+el.dataset.c] = el.value.trim() || '?'; });
+  const R = Object.keys(rows).sort((a, b) => a - b).map(k => rows[k]);
+  if (s.type === 'num' || s.type === 'basis' || s.type === 'spanbasis') return R[0][0] === '?' ? '' : R[0][0];
+  if (s.type === 'mat') return R.map(r => r.join(' ')).join('; ');
+  return R[0].join(', ');
+}
+function nextQ() {
+  cur = S.next(LOOKAHEAD);
+  if (!cur) return finish();
+  t0 = Date.now();
+  $('#app').innerHTML = band() + `<div class="card">
+    <div class="mut small">Question ${S.items.length + 1} of ${S.n} · ${F.TOPICS[cur.topic]}</div>
+    <div class="qtext">${cur.html}</div>
+    ${cur.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>${inputFor(s, i)}<div class="hint">${F.hintOf(s)}</div></div>`).join('')}
+    <div class="row"><button id="sub">Submit</button>${S.go === 'live' && S.items.length ? '<button class="ghost" id="stop">Stop here</button>' : ''}<span class="mut small">Work it out on paper first.</span></div></div>`;
+  const first = $('#app input.t, #app input.cell'); if (first) first.focus();
+  $('#sub').onclick = submit;
+  if ($('#stop')) $('#stop').onclick = () => { S.stop(); finish(); };
+  $$('#app input.t, #app input.cell').forEach(el => el.onkeydown = e => { if (e.key === 'Enter') submit(); });
+  window.scrollTo(0, 0);
+}
+function submit() {
+  const raws = cur.steps.map((s, i) => readRaw(s, i));
+  if (raws.some(r => r === '' || /\?/.test(r)) && !confirm('Some answers are empty. Submit anyway?')) return;
+  S.answer(cur, raws, Math.round((Date.now() - t0) / 1000)); persist();
+  if (S.feedback === 'each') return feedback(cur);
+  nextQ();
+}
+function review(it, k) {
+  return `<div class="card"><div class="mut small">Question ${k} · ${F.TOPICS[it.topic]} · ${it.results.filter(Boolean).length}/${it.results.length} right</div>
+    <div class="qtext">${it.html}</div>
+    ${it.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>
+      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;<span class="mut small">you: ${escapeHtml(it.raws[i] || '(blank)')}</span>
+      ${it.results[i] ? '' : `<div>Answer: ${F.answerHtml(s)}</div>`}</div></div>`).join('')}
+    <div class="sol"><b>Worked solution.</b> ${it.sol}</div></div>`;
+}
+function feedback(it) {
+  const last = S.items.length >= S.n;
+  $('#app').innerHTML = band() + review(it, S.items.length) + `<div class="card feel"><span class="mut small">How did that one feel?</span>&nbsp;
+    ${['easy', 'ok', 'hard'].map(f => `<button class="ghost" data-feel="${f}">${f}</button>`).join('')}</div>
+    <div class="row"><button id="nx">${last ? 'See results' : 'Next question'}</button>${last ? '' : '<button class="ghost" id="stop">Stop here</button>'}</div>`;
+  $$('[data-feel]').forEach(b => b.onclick = () => { it.feel = b.dataset.feel; $$('[data-feel]').forEach(x => x.className = x === b ? '' : 'ghost'); });
+  $('#nx').onclick = nextQ; if ($('#stop')) $('#stop').onclick = () => { S.stop(); finish(); };
+  window.scrollTo(0, 0);
+}
+
+/* ---------- results ---------- */
+function finish() {
+  clearInterval(tick);
+  if (!S.items.length) return home();
+  const sum = S.summary(), h0 = store.get(), right = S.items.reduce((s, it) => s + it.results.filter(Boolean).length, 0), steps = S.items.reduce((s, it) => s + it.results.length, 0);
+  const record = { app: 'fusion-linalg', version: F.VERSION, anon: anonId(), consent: h0.consent ?? null, kind: S.go, through: S.through,
+    started: startedAt, finished: new Date().toISOString(), profile: S.profile(), grade: sum.mid, lo: sum.lo, hi: sum.hi, pass: sum.pass,
+    items: S.items.map(it => ({ fam: it.fam, topic: it.topic, secs: it.secs, feel: it.feel || null, thetaAtSelect: +it.thetaAtSelect.toFixed(3),
+      html: it.html, labels: it.steps.map(s => s.label), sol: it.sol,
+      steps: it.steps.map((s, i) => ({ key: s.key, type: s.type, b: +s.b.toFixed(3), c: s.c, right: it.results[i], answer: it.raws[i], answerKey: F.keyOf(s) })) })) };
+  save(h => { h.sessions = (h.sessions || []).concat([record]); if (S.go !== 'live') { h.mocks = h.mocks || {}; h.mocks[S.go] = { date: record.finished, right, steps }; } });
+  const rows = Object.entries(sum.topics).filter(([, T]) => T.n).sort((a, b) => a[1].mastery - b[1].mastery);
+  const weak = rows.filter(([, T]) => T.mastery < 0.6).slice(0, 3);
+  const famsSeen = [...new Set(S.items.map(it => it.fam))].map(id => F.BANK.find(f => f.id === id));
+  const learned = famsSeen.map(f => { const ks = Object.keys(S.shadow).filter(k => k.startsWith(f.id + ':')), m = a => ks.reduce((s, k) => s + S.shadow[k][a], 0) / ks.length;
+    const d = m('mu') - m('mu0'); return `<tr><td>${f.name}</td><td>${ks.reduce((s, k) => s + S.shadow[k].n, 0)}</td><td>${d > 0.3 ? 'harder than rated' : d < -0.3 ? 'easier than rated' : 'about as rated'} (${(d >= 0 ? '+' : '') + d.toFixed(2)})</td></tr>`; }).join('');
+  const photoCard = S.go === 'live' ? '' : `<div class="card noprint"><h2>Last step: send mock ${S.go} to ${TUTOR}</h2>
+    <div>Add photos of your written work (all pages, question numbers on the paper). Your typed answers are already graded below; with the photos ${TUTOR} also grades how you got there.</div>
+    <div class="row"><label class="ghost" style="border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:8px 14px;cursor:pointer">Add photos<input type="file" id="ph" accept="image/*" multiple style="display:none"></label><span class="mut small" id="phn">no photos yet</span></div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="row"><button id="exp">Send mock ${S.go} to ${TUTOR}</button><span class="mut small">On a phone this opens WhatsApp &amp; co; on a laptop it saves one file: send that file.</span></div></div>`;
+  $('#app').innerHTML = band('Estimated grade') + photoCard + `<div class="card">
+    <h2>${S.go === 'live' ? 'Fusion live' : 'Mock ' + S.go}: about ${g1(sum.mid)} <span class="mut small" style="font-weight:400">(likely ${g1(sum.lo)} to ${g1(sum.hi)}, chance to pass ${pct(sum.pass)}, on lessons 1 to ${S.through})</span></h2>
+    <div class="mut small">${right}/${steps} steps right. A first estimate: it gets sharper with every session.</div>
+    <table class="tp" style="margin-top:10px"><tr><th>Topic</th><th>This session</th><th>Typical step right</th><th></th></tr>
+    ${rows.map(([t, T]) => `<tr><td>${F.TOPICS[t]}</td><td>${T.ok}/${T.n}</td><td style="width:30%"><div class="meter"><i style="width:${pct(T.mastery)}"></i></div></td><td class="lvl">${pct(T.mastery)} · ${level(T.mastery)}</td></tr>`).join('')}</table>
+    <p><b>Study next:</b> ${weak.length ? weak.map(([t]) => `${F.TOPICS[t]} (${TOPIC_LESSON[t]})`).join('; ') : 'nothing urgent: keep going with Fusion live'}.</p>
+    <div class="row noprint">${S.go === 'live' ? `<button id="more">Another live round</button><button class="ghost" id="exp">Send to ${TUTOR}</button>` : ''}<button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div>
+    <details class="small mut noprint" style="margin-top:10px"><summary>What Fusion learned about the questions (for ${TUTOR})</summary>
+      <p>Per question type: how many steps answered so far and how hard it turned out compared with my rating. From one student this still mixes up how hard a question is with how strong she is in that topic, so it is recorded but not yet used to measure her; pooled over many students it becomes the calibration.</p>
+      <table class="tp"><tr><th>Question type</th><th>Steps answered</th><th>Difficulty</th></tr>${learned}</table></details></div>
+    <h2 style="margin-top:22px">Your answers and the worked solutions</h2>` + S.items.map((it, k) => review(it, k + 1)).join('');
+  $('#again').onclick = home;
+  const fname = `fusion_${record.anon}_${record.kind === 'live' ? 'live' : 'mock' + record.kind}_${record.finished.slice(0, 16).replace(/[:T]/g, '-')}`;
+  if ($('#exp')) $('#exp').onclick = () => { if (S.go !== 'live' && !PHOTOS.length && !confirm('No photos added. Send without photos?')) return; sendFile(Object.assign({}, record, { photos: PHOTOS }), fname); };
+  if ($('#more')) $('#more').onclick = () => start('live');
+  const showThumbs = () => { $('#thumbs').innerHTML = PHOTOS.map(p => `<img src="${p.data}">`).join(''); $('#phn').textContent = `${PHOTOS.length} photo${PHOTOS.length === 1 ? '' : 's'}`; };
+  if ($('#ph')) $('#ph').onchange = e => addPhotos(e.target.files, showThumbs);
+  window.scrollTo(0, 0);
+}
+
+/* ---------- printable mocks: ?print=A, ?print=B or ?print=AB (both); &key=0 leaves the answers out ---------- */
+function printMock(k, withKey) {
+  const which = k === 'AB' ? [0, 1] : [Math.max(0, NAMES.indexOf(k))];
+  document.title = `Fusion mock${which.length > 1 ? 's A and B' : ' ' + NAMES[which[0]]}`;
+  $('#app').innerHTML = which.map((i, w) => { const items = MOCKS[i];
+    return `<h1${w ? ' class="pb"' : ''}>Mock exam ${NAMES[i]}</h1>
+    <div class="mut">Linear Algebra · lessons 1 to ${F.MOCK_THROUGH} · written for you by Fusion · ${items.length} questions · no calculator · show your reasoning.<br>
+    Time yourself: about 90 minutes.${withKey ? ' Answers and worked solutions start after the last question.' : ' Write the question numbers on your paper.'}</div>` +
+    items.map((it, q) => `<div class="card"><b>Question ${q + 1}</b> <span class="mut small">· ${F.TOPICS[it.topic]}</span>
+      <div class="qtext">${it.html}</div>${it.steps.map((s, j) => `<div class="step"><div class="q">(${'abcd'[j]}) ${s.label}</div><div class="space"></div></div>`).join('')}</div>`).join('') +
+    (withKey ? `<h1 class="pb">Answers and worked solutions · mock ${NAMES[i]}</h1>` +
+      items.map((it, q) => `<div class="card"><b>Question ${q + 1}</b>
+        ${it.steps.map((s, j) => `<div>(${'abcd'[j]}) ${F.answerHtml(s)}</div>`).join('')}<div class="sol">${it.sol}</div></div>`).join('') : ''); }).join('');
+}
+
+const qs = new URLSearchParams(location.search);
+if (qs.get('print')) printMock(String(qs.get('print')).toUpperCase(), qs.get('key') !== '0'); else home();
+</script>
+</body>
+</html>
