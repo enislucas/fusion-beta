@@ -39,6 +39,7 @@ table.tp{border-collapse:collapse;width:100%} table.tp td,table.tp th{padding:5p
 details summary{cursor:pointer;color:var(--acc)}
 .consent{background:#f7f8fb;border-radius:10px;padding:12px 14px}
 .timer{font-variant-numeric:tabular-nums}
+.sendbox{background:#eef2ff;border-radius:10px;padding:10px 14px;margin-top:10px}
 .thumbs img{height:84px;margin:6px 6px 0 0;border-radius:6px;border:1px solid var(--line)}
 a{color:var(--acc)}
 .done{color:var(--ok);font-weight:600}.feel button{margin-right:8px;padding:5px 14px}.lvl{font-size:13px;color:var(--mut)}
@@ -660,13 +661,20 @@ const level = m => (m >= 0.75 ? 'strong' : m >= 0.5 ? 'getting there' : 'needs w
 const through = () => store.get().through || F.MOCK_THROUGH;
 const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function anonId() { const h = store.get(); if (!h.anon) { h.anon = 'a' + Math.random().toString(36).slice(2, 10); store.set(h); } return h.anon; }
-/* one file for the tutor: on a phone the share sheet (WhatsApp & co), otherwise a download */
-async function sendFile(obj, name) {
+/* one file for the tutor: saved, then uploaded to the private inbox (graded there and the tutor is notified); WhatsApp as fallback */
+const INBOX_UPLOAD = 'https://github.com/enislucas/fusion-inbox/upload/main/inbox';
+function sendFlow(btn, obj, name) {
   const file = new File([JSON.stringify(obj)], name + '.txt', { type: 'text/plain' });
-  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-  try { if (phone && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Fusion' }); return; } }
-  catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  const old = document.querySelector('.sendbox'); if (old) old.outerHTML = '';
+  const box = document.createElement('div'); box.className = 'sendbox';
+  box.innerHTML = `<b>Saved: ${file.name}</b><br>Now <a href="${INBOX_UPLOAD}" target="_blank" rel="noopener"><b>upload it here</b></a>: choose that file, then press <i>Commit changes</i>.${/_mock/.test(name) ? ' Your feedback comes by email in a few minutes.' : ''}
+    <div class="mut small">No access to the upload page yet? <a href="#" class="wa">Send the file on WhatsApp instead</a>.</div>`;
+  btn.closest('.row').after(box);
+  box.querySelector('.wa').onclick = async e => { e.preventDefault();
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Fusion' }); return; } }
+    catch (x) { if (x && x.name === 'AbortError') return; }
+    alert(`Send the saved file (${file.name}) from your downloads.`); };
 }
 /* photos of her written work, shrunk in the browser (max 1600 px, JPEG) so the file stays small */
 function addPhotos(files, done) {
@@ -720,7 +728,7 @@ function home() {
   $$('input[name=c]').forEach(i => i.onchange = () => { save(h => { h.consent = i.value === 'yes'; }); home(); });
   $$('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
   $('#thr').onchange = e => { save(h => { h.through = +e.target.value; }); home(); };
-  if ($('#all')) $('#all').onclick = () => { const h = store.get(); sendFile({ anon: anonId(), consent: h.consent ?? null, sessions: h.sessions || [], calibLearned: h.calibLearned || null }, `fusion_${anonId()}_progress_${new Date().toISOString().slice(0, 10)}`); };
+  if ($('#all')) $('#all').onclick = () => { const h = store.get(); sendFlow($('#all'), { anon: anonId(), consent: h.consent ?? null, sessions: h.sessions || [], calibLearned: h.calibLearned || null }, `fusion_${anonId()}_progress_${new Date().toISOString().slice(0, 10)}`); };
   $('#reset').onclick = () => { if (confirm('Delete all Fusion data on this device?')) { localStorage.removeItem(KEY); home(); } };
 }
 
@@ -827,7 +835,7 @@ function finish() {
     <div>Add photos of your written work (all pages, question numbers on the paper). Your typed answers are already graded below; with the photos ${TUTOR} also grades how you got there.</div>
     <div class="row"><label class="ghost" style="border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:8px 14px;cursor:pointer">Add photos<input type="file" id="ph" accept="image/*" multiple style="display:none"></label><span class="mut small" id="phn">no photos yet</span></div>
     <div class="thumbs" id="thumbs"></div>
-    <div class="row"><button id="exp">Send mock ${S.go} to ${TUTOR}</button><span class="mut small">On a phone this opens WhatsApp &amp; co; on a laptop it saves one file: send that file.</span></div></div>`;
+    <div class="row"><button id="exp">Send mock ${S.go} to ${TUTOR}</button><span class="mut small">Saves one file; the next step shows where to upload it.</span></div></div>`;
   $('#app').innerHTML = band('Estimated grade') + photoCard + `<div class="card">
     <h2>${S.go === 'live' ? 'Fusion live' : 'Mock ' + S.go}: about ${g1(sum.mid)} <span class="mut small" style="font-weight:400">(likely ${g1(sum.lo)} to ${g1(sum.hi)}, chance to pass ${pct(sum.pass)}, on lessons 1 to ${S.through})</span></h2>
     <div class="mut small">${right}/${steps} steps right. A first estimate: it gets sharper with every session.</div>
@@ -841,7 +849,7 @@ function finish() {
     <h2 style="margin-top:22px">Your answers and the worked solutions</h2>` + S.items.map((it, k) => review(it, k + 1)).join('');
   $('#again').onclick = home;
   const fname = `fusion_${record.anon}_${record.kind === 'live' ? 'live' : 'mock' + record.kind}_${record.finished.slice(0, 16).replace(/[:T]/g, '-')}`;
-  if ($('#exp')) $('#exp').onclick = () => { if (S.go !== 'live' && !PHOTOS.length && !confirm('No photos added. Send without photos?')) return; sendFile(Object.assign({}, record, { photos: PHOTOS }), fname); };
+  if ($('#exp')) $('#exp').onclick = () => { if (S.go !== 'live' && !PHOTOS.length && !confirm('No photos added. Send without photos?')) return; sendFlow($('#exp'), Object.assign({}, record, { photos: PHOTOS }), fname); };
   if ($('#more')) $('#more').onclick = () => start('live');
   const showThumbs = () => { $('#thumbs').innerHTML = PHOTOS.map(p => `<img src="${p.data}">`).join(''); $('#phn').textContent = `${PHOTOS.length} photo${PHOTOS.length === 1 ? '' : 's'}`; };
   if ($('#ph')) $('#ph').onchange = e => addPhotos(e.target.files, showThumbs);
