@@ -826,7 +826,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const m = ses.filter(s => s.kind !== 'live').length, l = ses.length - m, say = (k, w) => (k ? `${k} ${w}${k > 1 ? 's' : ''}` : ''), what = [say(m, 'finished mock'), say(l, 'live round'), un.length ? `${un.length} unfinished` : ''].filter(Boolean).join(', ');
     card = document.createElement('div'); card.id = 'hubask'; card.className = 'noprint'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Is this your work?'); card.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(20,26,40,.55);display:grid;place-items:center;padding:16px';
     card.innerHTML = `<div style="background:#fff;color:#1d2433;border-radius:14px;padding:20px 24px;max-width:460px;font-size:16px;line-height:1.5"><b style="font-size:19px">Is this your work?</b><div>There is already Fusion work in this browser: ${what}.</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button type="button" data-mine="1">Yes, it is mine: add it to my account</button><button type="button" data-mine="" class="ghost">No, somebody else made it</button></div></div>`;
-    card.querySelectorAll('button').forEach(b => { b.onclick = async () => { card.querySelectorAll('button').forEach(x => { x.disabled = true; }); if (!b.dataset.mine) await leaveOut(); set({ own: true }); card.remove(); card = null; cover(false); status('connecting'); sync(); }; });
+    card.querySelectorAll('button').forEach(b => { b.onclick = async () => { card.querySelectorAll('button').forEach(x => { x.disabled = true; }); if (!b.dataset.mine) await leaveOut(); set({ own: true }); card.remove(); card = null; cover(false); status('connecting'); sync().then(flush); }; });
     document.body.append(card); cover(true); card.querySelector('button').focus(); return false;
   }
   const cover = on => { [...document.body.children].forEach(e => { if (e !== card) e.inert = on; }); }; // nothing behind it can be opened: an old mock that is open would save itself again
@@ -870,7 +870,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const k = `${me()}:${a.sid}:${String(a.q).padStart(2, '0')}`; await idb.put('out:' + k, { ...a, id: `${Date.now()}-${Math.random()}` }); await idb.del('bad:' + k); flush();
   }
   async function flush() {
-    if (!key()) return; if (flushing) { more = true; return; } flushing = true; clearTimeout(flushT); let did = false;
+    if (!key() || get().own === false) return; if (flushing) { more = true; return; } /* first the question whose work it is */ flushing = true; clearTimeout(flushT); let did = false;
     try {
       do {
         more = false; let fail = null;
@@ -886,10 +886,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     finally { flushing = false; }
   }
   const qs = p => idb.keys(p).then(k => k.map(x => +x.split(':').pop())), waiting = sid => qs(`out:${me()}:${sid}:`), refused = sid => qs(`bad:${me()}:${sid}:`);
-  async function marks(sid) { try { const r = await call(`/marks?sid=${encodeURIComponent(sid)}`); if (r.status === 200) { if (state === 'offline') push(); else if (page && ready && !busy && (r.j.rev || 0) > rev && Date.now() - pulled > 3000) pull().then(x => { if (x) push(); }).catch(lost); return r.j; } } catch (e) { lost(e); } return null; }
+  async function marks(sid) { if (get().own === false) return null; try { const r = await call(`/marks?sid=${encodeURIComponent(sid)}`); if (r.status === 200) { if (state === 'offline') push(); else if (page && ready && !busy && (r.j.rev || 0) > rev && Date.now() - pulled > 3000) pull().then(x => { if (x) push(); }).catch(lost); return r.j; } } catch (e) { lost(e); } return null; }
   async function photo(sid, q, i) { try { const r = await call(`/photo?sid=${encodeURIComponent(sid)}&q=${q}&i=${i}`, { timeout: 30000 }); return r.status === 200 ? r.j.data : null; } catch (e) { return null; } }
 
-  async function read(b) { const r = await call('/read', { method: 'POST', body: b, timeout: 45000 }); if (r.status !== 200) throw new Error('hub ' + r.status); return r.j.answers; } // the answers written on the photo, one per part (null: not there)
+  const pageId = Math.random().toString(36).slice(2, 12);
+  async function read(b) { const r = await call('/read', { method: 'POST', body: { ...b, page: pageId }, timeout: 45000 }); if (r.status !== 200) throw new Error('hub ' + r.status); return r.j.answers; } // the answers written on the photo, one per part (null: not there)
 
   /* ---------- a photo of the working: smaller and JPEG (about 150 to 300 KB, never above 1.4 MB) ---------- */
   function shrink(file, max = 1600) {
@@ -1141,7 +1142,7 @@ const emptySteps = it => it.steps.map((s, i) => i).filter(i => (it.steps[i].type
 const shapeOf = s => ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
 function reading(it, state, filled = 0) {
   it.rd = { state, asked: false }; const d = $('#rdn'); if (!d || cur !== it) return; d.className = 'small ' + (state === 'busy' ? 'mut' : '');
-  d.innerHTML = { busy: 'Fusion is reading your answers from the photo, a few seconds…', filled: `<b>Copied from your photo${filled < it.steps.length ? ' (what was empty and readable)' : ''}. Is it what you wrote?</b> Correct it if not, then press Submit.`, none: '<b>Fusion found no answer it can copy.</b> Type your answers in the boxes: only the boxes are marked.', typed: '' }[state];
+  d.innerHTML = { busy: 'Fusion is reading your answers from the photo, a few seconds…', filled: `<b>Copied from your photo${filled < it.steps.length ? ' (what was empty and readable)' : ''}. Is it what you wrote?</b> Correct it if not, then press Submit.`, none: '<b>Fusion found no answer it can copy.</b> Type your answers in the boxes: only the boxes are marked.', fail: '<b>The photo could not be read right now.</b> Type your answers in the boxes: only the boxes are marked.', typed: '' }[state];
 }
 function putStep(s, i, text) { // true: it fitted and is in the boxes
   if (text == null) return false; const E = boxes(i), num = x => Number.isFinite(F.parseNum(x)), rows = String(text).split(/[;\n]+/).map(r => r.replace(/[()\[\]{}]/g, ' ').trim()).filter(Boolean).map(r => r.split(/[,\s]+/).filter(Boolean)); let v = null;
@@ -1162,9 +1163,10 @@ function uncopy(it) { // the photos changed: what was copied from them goes, unl
 async function fillFromPhoto(it, SS, qn) {
   if (!canRead() || cur !== it) return; if (!emptySteps(it).length) return reading(it, 'typed'); const turn = it.turn = (it.turn || 0) + 1; reading(it, 'busy'); let r = null;
   const ph = (await FusionHub.idb.get(phKey(SS.sid, qn)).catch(() => null)) || []; if (!ph.length) return reading(it, 'typed');
-  try { r = await readWork({ photos: ph, question: plain(it.html), parts: it.steps.map(s => ({ label: plain(s.label), shape: shapeOf(s) })) }); } catch (e) { r = null; }
-  if (cur !== it || it.turn !== turn || S !== SS) return; let n = 0; for (const i of emptySteps(it)) if (r && putStep(it.steps[i], i, r[i])) n++;
-  reading(it, n ? 'filled' : emptySteps(it).length ? 'none' : 'typed', n);
+  const gone = () => cur !== it || it.turn !== turn || S !== SS;
+  for (let k = 0; k < 2 && !r && !gone(); k++) { if (k) await new Promise(x => setTimeout(x, 3000)); if (gone()) return; try { r = await readWork({ photos: ph, question: plain(it.html), parts: it.steps.map(s => ({ label: plain(s.label), shape: shapeOf(s) })) }); } catch (e) { r = null; } } // busy or away: once more
+  if (gone()) return; let n = 0; for (const i of emptySteps(it)) if (r && putStep(it.steps[i], i, r[i])) n++;
+  reading(it, n ? 'filled' : !emptySteps(it).length ? 'typed' : r ? 'none' : 'fail', n);
 }
 function mayGo(raws) { // something is empty: wait for the photo once, and never let a photo without answers go by in silence
   if (!raws.some(emptyRaw)) return true; const rd = cur.rd, ph = !!(S.phq && S.phq.has(S.items.length + 1));
