@@ -40,6 +40,7 @@ details summary{cursor:pointer;color:var(--acc)}
 .consent{background:#f7f8fb;border-radius:10px;padding:12px 14px}
 .timer{font-variant-numeric:tabular-nums}
 .sendbox{background:#eef2ff;border-radius:10px;padding:10px 14px;margin-top:10px}
+.readas{margin-top:6px}.readas .mat{vertical-align:middle;margin:0 2px}.notice{background:#ecfdf3;border-color:#a6e3bd}
 .thumbs img{height:84px;margin:6px 6px 0 0;border-radius:6px;border:1px solid var(--line)}
 a{color:var(--acc)}
 .done{color:var(--ok);font-weight:600}.feel button{margin-right:8px;padding:5px 14px}.lvl{font-size:13px;color:var(--mut)}
@@ -185,6 +186,15 @@ const near = (a, b) => Number.isFinite(a) && Math.abs(a - b) < 1e-6;
 const CHOICE = { y: 'yes', ja: 'yes', n: 'no', nee: 'no', t: 'true', f: 'false', waar: 'true', onwaar: 'false' };
 const normChoice = s => { s = String(s == null ? '' : s).trim().toLowerCase(); return CHOICE[s] || s; };
 
+/* a list of vectors is a basis of the asked space; cols() reads what was typed as the columns of a matrix
+   (students write vectors vertically: "0, 1; 3, -2; 0, 2" can mean (0, 3, 0) and (1, -2, 2)) */
+const cols = V => (V.length && V.every(r => r.length === V[0].length) ? V[0].map((_, j) => V.map(r => r[j])) : []);
+function basisOk(s, V) {
+  const n = s.type === 'spanbasis' ? s.G[0].length : s.A[0].length;
+  if (V.length !== s.dim || !V.every(v => v.length === n && v.every(Number.isFinite))) return false;
+  if (s.type === 'spanbasis') return LA.rank(V) === s.dim && LA.rank(s.G.concat(V)) === s.dim;
+  return V.every(v => LA.mv(s.A, v).every(x => Math.abs(x) < 1e-6)) && LA.rank(V) === s.dim;
+}
 function checkStep(s, raw) {
   try {
     switch (s.type) {
@@ -199,12 +209,7 @@ function checkStep(s, raw) {
         return LA.mv(s.A, v).every((x, i) => Math.abs(x - s.lam * v[i]) < 1e-6); }
       case 'parallel': { const v = parseVec(raw); if (v.length !== s.ans.length || !v.every(Number.isFinite) || v.every(x => Math.abs(x) < 1e-9)) return false;
         return LA.rank([v, s.ans]) === 1; }
-      case 'spanbasis': { const V = parseMat(raw); if (V.length !== s.dim || !V.every(v => v.length === s.G[0].length && v.every(Number.isFinite))) return false;
-        return LA.rank(V) === s.dim && LA.rank(s.G.concat(V)) === s.dim; }
-      case 'basis': { const V = parseMat(raw); if (V.length !== s.dim) return false;
-        if (!V.every(v => v.length === s.A[0].length && v.every(Number.isFinite))) return false;
-        if (!V.every(v => LA.mv(s.A, v).every(x => Math.abs(x) < 1e-6))) return false;
-        return LA.rank(V) === s.dim; }
+      case 'spanbasis': case 'basis': { const V = parseMat(raw); return basisOk(s, V) || basisOk(s, cols(V)); } // vectors typed as columns count too
     }
   } catch (e) { return false; }
   return false;
@@ -668,8 +673,11 @@ function sendFlow(btn, obj, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   const old = document.querySelector('.sendbox'); if (old) old.outerHTML = '';
   const box = document.createElement('div'); box.className = 'sendbox';
-  box.innerHTML = `<b>Saved: ${file.name}</b><br>Now <a href="${INBOX_UPLOAD}" target="_blank" rel="noopener"><b>upload it here</b></a>: choose that file, then press <i>Commit changes</i>.${/_mock/.test(name) ? ' Your feedback comes by email in a few minutes.' : ''}
-    <div class="mut small">No access to the upload page yet? <a href="#" class="wa">Send the file on WhatsApp instead</a>.</div>`;
+  box.innerHTML = `<b>Saved: ${file.name}</b> <span class="mut small">(in your Downloads)</span>
+    <ol style="margin:6px 0 4px 18px;padding:0"><li><a href="${INBOX_UPLOAD}" target="_blank" rel="noopener"><b>Open the upload page</b></a> (sign in to GitHub if it asks).</li>
+    <li>Drag the file in, or click <i>choose your files</i> and pick it.</li><li>Press the green <i>Commit changes</i> button. That's it.</li></ol>
+    ${/_mock|_progress/.test(name) ? 'Your mocks are graded and the feedback comes by email in a few minutes.' : ''}
+    <div class="mut small">The page says "404"? Then you are not logged in to GitHub on this device: log in (top right), then <a href="https://github.com/enislucas/fusion-inbox/invitations" target="_blank" rel="noopener">accept the invitation</a> once. Or <a href="#" class="wa">send the file on WhatsApp</a>.</div>`;
   btn.closest('.row').after(box);
   box.querySelector('.wa').onclick = async e => { e.preventDefault();
     try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Fusion' }); return; } }
@@ -696,8 +704,52 @@ function whereCard(h) {
   return `<div class="card"><h2>Where you are now</h2><div class="mut small">Your chance of getting a typical step right, per topic. It updates after every answer.</div>
     <table class="tp">${rows.map(([t, m]) => `<tr><td>${F.TOPICS[t]}</td><td style="width:38%"><div class="meter"><i style="width:${pct(m)}"></i></div></td><td>${pct(m)}</td><td class="lvl">${level(m)}</td></tr>`).join('')}</table></div>`;
 }
+/* ---------- re-check: today's checker on the answers already given ----------
+   A step that was marked wrong and is right by the improved checker (vectors written as columns) now counts as right,
+   and the picture of the student is rebuilt from all her sessions. Gate: the rebuild is used only when the same replay
+   with the old marks gives back the stored picture exactly. */
+const RECHECK = '2026-12-21 columns';
+function specOf(r, n, k) {
+  const it = r.items[n], st = it && it.steps[k]; if (!st) return null;
+  if (st.spec) return Object.assign({ type: st.type }, st.spec);
+  const m = NAMES.indexOf(r.kind) >= 0 ? MOCKS[NAMES.indexOf(r.kind)][n] : null;
+  return m && m.fam === it.fam && (!st.answerKey || F.keyOf(m.steps[k]) === st.answerKey) ? m.steps[k] : null;
+}
+function replayAll(sessions, okOf) {
+  let prof = null; const wid = q => ({ mean: q.mean, sd: Math.min(1.2, Math.hypot(q.sd, 0.3)) });
+  for (const r of sessions) {
+    const prior = prof ? Object.assign(wid(prof), { topic: Object.fromEntries(Object.entries(prof.topic || {}).map(([t, q]) => [t, wid(q)])) }) : null;
+    const R = new F.Session({ mode: 'fixed', seed: 1, through: r.through || F.MOCK_THROUGH, calib: BANK_CAL(), prior, items: [] });
+    (r.items || []).forEach((it, n) => { const tab = R.tab[it.topic]; if (!tab) return;
+      it.steps.forEach((st, k) => { const c = R.cal[st.key]; if (!c) return; const ok = okOf(r, n, k, st); R.ab.update(c.mu, st.c, ok, c.sd); tab.update(c.mu, st.c, ok, c.sd); }); });
+    prof = R.profile();
+  }
+  return prof;
+}
+function recheck() {
+  const h0 = store.get(); if (!(h0.sessions || []).length || h0.recheck === RECHECK) return;
+  if (!F.checkStep({ type: 'spanbasis', G: [[1, 0, 0], [0, 1, 0]], dim: 2 }, '1, 0; 0, 1; 0, 0')) return; // an older checker: try again next time
+  save(h => {
+    h.recheck = RECHECK; const fixed = new Set();
+    h.sessions.forEach((r, a) => (r.items || []).forEach((it, n) => it.steps.forEach((st, k) => {
+      if (st.right || !st.answer) return; const sp = specOf(r, n, k); let now = false;
+      try { now = !!(sp && F.checkStep(sp, st.answer)); } catch (e) { now = false; }
+      if (now) fixed.add(`${a}:${n}:${k}`);
+    })));
+    if (!fixed.size) return;
+    const near = (p, q) => p && q && Math.abs(p.mean - q.mean) < 1e-6 && Math.abs(p.sd - q.sd) < 1e-6;
+    const same = near(replayAll(h.sessions, (r, n, k, st) => !!st.right), h.profile);
+    h.sessions.forEach((r, a) => (r.items || []).forEach((it, n) => it.steps.forEach((st, k) => { if (fixed.has(`${a}:${n}:${k}`)) { st.right = true; st.recheck = RECHECK; } })));
+    if (same) h.profile = replayAll(h.sessions, (r, n, k, st) => !!st.right);
+    for (const r of h.sessions) if (r.kind !== 'live' && h.mocks && h.mocks[r.kind] && h.mocks[r.kind].date === r.finished)
+      h.mocks[r.kind].right = r.items.reduce((s, it) => s + it.steps.filter(x => x.right).length, 0);
+    h.notice = `Fusion re-checked your answers with its improved checker: ${fixed.size} answer${fixed.size === 1 ? ' that was' : 's that were'} marked wrong ${fixed.size === 1 ? 'is' : 'are'} right after all (vectors written as columns count now)${same ? ', and your picture is updated' : ''}.`;
+  });
+}
+
 function home() {
   clearInterval(tick);
+  try { recheck(); } catch (e) { console.error('recheck', e); }
   const h = store.get(), done = h.mocks || {}, L = through(), consent = h.consent ?? null;
   const mockCard = (k, i) => { const d = done[k];
     return `<div class="card"><div class="mut small">Step ${i + 1} · diagnostic</div><h2>Mock exam ${k} ${d ? '<span class="done">✓ done</span>' : ''}</h2>
@@ -714,7 +766,7 @@ function home() {
   <div class="card"><div class="mut small">Step 3 · live</div><h2>Fusion live</h2>
     <div>Questions picked for you one at a time from lessons 1 to ${L}: more where you're weak, at a level where you get most right but not all. Feedback and the worked solution after each one. Stop whenever you want.</div>
     <div class="row">${ready ? '<button data-go="live">Start Fusion live</button><span class="mut small">rounds of up to 12 questions, as many as you like</span>' : '<button disabled>Opens after mocks A and B</button>'}</div></div>
-  ${(h.sessions || []).length ? `<div class="card"><b>Send your progress to ${TUTOR}</b> <span class="mut small">one file with all your sessions so far</span><div class="row"><button class="ghost" id="all">Send progress</button></div></div>` : ''}
+  ${(h.sessions || []).length ? `<div class="card"><b>Send everything to ${TUTOR}</b><div class="mut small">One file with all your mocks and rounds. Every mock in it is graded, and the feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
   <div class="card consent"><b>Quick question</b>
     <div style="margin:4px 0 8px">Can I use your answers to train the AI behind Fusion? Anonymous: no name, nothing that leads back to you. Saying no changes nothing.</div>
     <label><input type="radio" name="c" value="yes" ${consent === true ? 'checked' : ''}> Yes, go ahead</label>&nbsp;&nbsp;
@@ -725,10 +777,11 @@ function home() {
   <details class="small mut"><summary>Settings (for ${TUTOR})</summary>
     <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>lessons 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
     <p><button class="ghost" id="reset">Reset this device</button></p></details>`;
+  if (h.notice) { const n = document.createElement('div'); n.className = 'card notice'; n.innerHTML = `${h.notice} <button class="ghost" id="nok">OK</button>`; $('#app').prepend(n); $('#nok').onclick = () => { save(x => { delete x.notice; }); home(); }; }
   $$('input[name=c]').forEach(i => i.onchange = () => { save(h => { h.consent = i.value === 'yes'; }); home(); });
   $$('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
   $('#thr').onchange = e => { save(h => { h.through = +e.target.value; }); home(); };
-  if ($('#all')) $('#all').onclick = () => { const h = store.get(); sendFlow($('#all'), { anon: anonId(), consent: h.consent ?? null, sessions: h.sessions || [], calibLearned: h.calibLearned || null }, `fusion_${anonId()}_progress_${new Date().toISOString().slice(0, 10)}`); };
+  if ($('#all')) $('#all').onclick = () => { const h = store.get(); sendFlow($('#all'), { anon: anonId(), consent: h.consent ?? null, sessions: h.sessions || [], calibLearned: h.calibLearned || null }, `fusion_${anonId()}_progress_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`); };
   $('#reset').onclick = () => { if (confirm('Delete all Fusion data on this device?')) { localStorage.removeItem(KEY); home(); } };
 }
 
@@ -763,9 +816,15 @@ function inputFor(s, i) {
     case 'num': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off">`;
     case 'vec': case 'set': case 'eigvec': case 'parallel': return `(${cells(s.ans.length, 0)})`;
     case 'mat': return `<span class="grid">${s.ans.map((r, k) => `<div>${cells(r.length, k)}</div>`).join('')}</span>`;
-    case 'basis': case 'spanbasis': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="1, 0, -2; 0, 1, 3">`;
+    case 'basis': case 'spanbasis': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="1, 0, -2; 0, 1, 3"><div class="readas mut small" id="ra${i}"></div>`;
     case 'choice': return `<span class="choice">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${o}"> ${o}</label>`).join('')}</span>`;
   }
+}
+function readAs(v) {
+  if (!v.trim()) return '';
+  let V = []; try { V = F.parseMat(v); } catch (e) { V = []; }
+  if (!V.length || !V.every(r => r.length && r.every(Number.isFinite))) return 'Fusion cannot read this yet: numbers, a comma between the entries of a vector, and ; between vectors.';
+  return `Fusion reads ${V.length} vector${V.length === 1 ? '' : 's'}: ` + V.map(r => F.mat(r.map(x => [x]))).join(' ') + (V.length > 1 && V.every(r => r.length === V[0].length) ? ' <span class="small">(typed them as columns instead? That counts too.)</span>' : '');
 }
 function readRaw(s, i) {
   if (s.type === 'choice') { const c = $(`input[name=s${i}]:checked`); return c ? c.value : ''; }
@@ -788,6 +847,7 @@ function nextQ() {
   $('#sub').onclick = submit;
   if ($('#stop')) $('#stop').onclick = () => { S.stop(); finish(); };
   $$('#app input.t, #app input.cell').forEach(el => el.onkeydown = e => { if (e.key === 'Enter') submit(); });
+  $$('#app .readas').forEach(d => { const el = d.previousElementSibling; el.oninput = () => { d.innerHTML = readAs(el.value); }; });
   window.scrollTo(0, 0);
 }
 function submit() {
@@ -824,7 +884,7 @@ function finish() {
     started: startedAt, finished: new Date().toISOString(), profile: S.profile(), grade: sum.mid, lo: sum.lo, hi: sum.hi, pass: sum.pass,
     items: S.items.map(it => ({ fam: it.fam, topic: it.topic, secs: it.secs, feel: it.feel || null, thetaAtSelect: +it.thetaAtSelect.toFixed(3),
       html: it.html, labels: it.steps.map(s => s.label), sol: it.sol,
-      steps: it.steps.map((s, i) => ({ key: s.key, type: s.type, b: +s.b.toFixed(3), c: s.c, right: it.results[i], answer: it.raws[i], answerKey: F.keyOf(s) })) })) };
+      steps: it.steps.map((s, i) => ({ key: s.key, type: s.type, b: +s.b.toFixed(3), c: s.c, right: it.results[i], answer: it.raws[i], answerKey: F.keyOf(s), spec: { G: s.G, A: s.A, dim: s.dim, lam: s.lam, ans: s.ans } })) })) };
   save(h => { h.sessions = (h.sessions || []).concat([record]); if (S.go !== 'live') { h.mocks = h.mocks || {}; h.mocks[S.go] = { date: record.finished, right, steps }; } });
   const rows = Object.entries(sum.topics).filter(([, T]) => T.n).sort((a, b) => a[1].mastery - b[1].mastery);
   const weak = rows.filter(([, T]) => T.mastery < 0.6).slice(0, 3);
