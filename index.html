@@ -42,6 +42,10 @@ details summary{cursor:pointer;color:var(--acc)}
 .sendbox{background:#eef2ff;border-radius:10px;padding:10px 14px;margin-top:10px}
 .readas{margin-top:6px}.readas .mat{vertical-align:middle;margin:0 2px}.notice{background:#ecfdf3;border-color:#a6e3bd}
 .thumbs img{height:84px;margin:6px 6px 0 0;border-radius:6px;border:1px solid var(--line)}
+.hubchip{position:fixed;top:8px;right:10px;font-size:12px;padding:3px 10px;border-radius:12px;background:#e7f4ec;color:#1d5c36;z-index:50}.hubchip.off{background:#f1f1f1;color:#666}
+.fromph{background:#f3f6ff;border-color:var(--acc)!important}.phbtn{border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}.thq{display:flex;gap:10px;flex-wrap:wrap}.thq .th{position:relative}.thq img{height:72px;border-radius:6px;border:1px solid var(--line);display:block}.thq .x{position:absolute;top:-8px;right:-8px;padding:0 7px;border-radius:50%;font-size:13px;line-height:20px}
+.wnote{margin-top:8px;background:#f3f6ff;border-left:3px solid var(--acc);padding:6px 10px;border-radius:4px}.wnote:empty{display:none}
+@media print{.hubchip{display:none}}
 a{color:var(--acc)}
 .done{color:var(--ok);font-weight:600}.feel button{margin-right:8px;padding:5px 14px}.lvl{font-size:13px;color:var(--mut)}
 @media print{body{background:#fff}.noprint{display:none}.card{border:none;padding:0 0 10px}.pb{page-break-before:always}.space{height:120px}}
@@ -49,6 +53,7 @@ a{color:var(--acc)}
 </head>
 <body>
 <main id="app"></main>
+<script>window.FUSION_APP = 'fusion-linalg';</script>
 <script>
 /* Fusion v0.3: an adaptive exam engine with a question bank that writes and grades its own questions.
    Course pack: first-year linear algebra (no calculator). No dependencies: runs in any browser, and in Node for tests.
@@ -648,13 +653,275 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 
 </script>
 <script>
+/* Two copies of a student's Fusion store become one. Used by the pages (this device + her account) and by the hub (what a page
+   sends + what is kept), so both sides follow the same rules and the order of saves does not matter:
+   - every finished session of both copies stays; the same session twice (same sid, or same kind and start) is kept once, the
+     fuller copy;
+   - an open mock (openQ) is merged per question, the text and the photos each on their own: the later edit wins, also when she
+     started the same mock on two devices;
+   - an unfinished mock or round goes when it was finished (with as many answers) or thrown away on the other device (gone);
+     two different unfinished ones both stay: one as inprog, the others in parked;
+   - her measured picture comes from the copy that was updated last; everything else from the copy that was saved last. */
+(function (root) {
+  'use strict';
+  const idOf = s => (s.sid ? 's|' + s.sid : `${s.kind}|${s.started || s.finished}`);
+  const nItems = s => (s.items || []).length, rights = s => (s.items || []).reduce((a, i) => a + (i.ok ? 1 : 0) + (i.steps || []).filter(x => x.right).length, 0);
+  function fuller(x, y) { // x and y are the same session
+    if (nItems(x) !== nItems(y)) return nItems(x) > nItems(y) ? x : y;
+    if (!!x.study !== !!y.study) return x.study ? x : y;          // slimmed when the device was full
+    if (rights(x) !== rights(y)) return rights(x) > rights(y) ? x : y; // re-checked later: only wrong -> right
+    return String(x.finished) <= String(y.finished) ? x : y;
+  }
+  const put = (list, r) => { const i = list.findIndex(s => idOf(s) === idOf(r)); return i < 0 ? list.concat([r]) : list.map((s, j) => (j === i ? fuller(r, s) : s)); }; // the same session once
+  const val = (q, f, i) => (q[f] || [])[i], stamp = (q, f, i) => val(q, f, i) ?? val(q, 'ts', i) ?? 0, big = (p, q) => (String(p ?? '') >= String(q ?? '') ? p : q);
+  /* one open mock, two copies. Text (time tt) and photos (time pt) of a question are merged apart: she can type on the laptop and
+     add the photo with the phone. The same mock started twice: the finished or else the first start stays, an answer of the other
+     start is never lost, and `from` remembers under which start the photos of a question are kept. ts is the time of the whole
+     answer for the marker; an answer that only exists after merging gets a new one, so an older upload cannot replace it. */
+  function openQ(x, y) {
+    if (!x || !y) return x || y;
+    const two = x.sid !== y.sid, w = !two ? x : !!x.finished !== !!y.finished ? (x.finished ? x : y) : String(x.started) !== String(y.started) ? (String(x.started) < String(y.started) ? x : y) : x.sid < y.sid ? x : y;
+    const o = { ...(w === x ? y : x), ...w }, late = (x.mod || 0) >= (y.mod || 0) ? x : y, n = Math.max(x.text.length, y.text.length), from = {};
+    for (const f of ['text', 'ph', 'phs', 'sent', 'sts', 'ts', 'tt', 'pt', 'secs']) o[f] = [];
+    const pick = (i, f, t) => { const vx = val(x, f, i) || '', vy = val(y, f, i) || '', ex = !String(vx).trim(), ey = !String(vy).trim(), tx = stamp(x, t, i), ty = stamp(y, t, i); if (two && ex !== ey) return ex ? y : x; return tx !== ty ? (tx > ty ? x : y) : vx === vy || big(vx, vy) === vx ? x : y; };
+    const home = (q, i) => (q.from || {})[i] || q.sid;
+    for (let i = 0; i < n; i++) {
+      const T = pick(i, 'text', 'tt'), P = pick(i, 'phs', 'pt'), t = o.text[i] = val(T, 'text', i) || '', ps = o.phs[i] = val(P, 'phs', i) || ''; o.ph[i] = val(P, 'ph', i) || 0;
+      o.tt[i] = Math.max(stamp(x, 'tt', i), stamp(y, 'tt', i)); o.pt[i] = Math.max(stamp(x, 'pt', i), stamp(y, 'pt', i)); o.secs[i] = Math.max(val(x, 'secs', i) || 0, val(y, 'secs', i) || 0);
+      const mine = [x, y].filter(q => q.sid === o.sid), alike = mine.filter(q => (val(q, 'text', i) || '') === t && (val(q, 'phs', i) || '') === ps);
+      const sent = mine.filter(q => val(q, 'sent', i) != null).sort((p, q) => (val(q, 'sts', i) || 0) - (val(p, 'sts', i) || 0) || (big(val(p, 'sent', i), val(q, 'sent', i)) === val(p, 'sent', i) ? -1 : 1))[0]; // what the marker got last, from any device: when the answer is another one now, it is sent again
+      o.sent[i] = sent ? val(sent, 'sent', i) : null; o.sts[i] = sent ? val(sent, 'sts', i) || 0 : 0;
+      const max = Math.max(val(x, 'ts', i) || 0, val(y, 'ts', i) || 0); o.ts[i] = max + (alike.some(q => (val(q, 'ts', i) || 0) === max) ? 0 : 1);
+      if (o.ph[i]) { const hs = [x, y].filter(q => (val(q, 'phs', i) || '') === ps && val(q, 'ph', i)).map(q => home(q, i)), h = hs.includes(o.sid) ? o.sid : hs.sort()[0]; if (h !== o.sid) from[i] = h; }
+    }
+    if (Object.keys(from).length) o.from = from; else delete o.from;
+    if (x.waive || y.waive) o.waive = { ...(y.waive || {}), ...(x.waive || {}) };
+    o.flag = late.flag || {}; o.at = late.at || 0; o.mod = Math.max(x.mod || 0, y.mod || 0);
+    const f = [x.finished, y.finished].filter(Boolean).sort()[0]; if (f) o.finished = f; else delete o.finished;
+    return o;
+  }
+  function openMC(x, y) { // a multiple-choice mock in progress; x is the copy that was saved last
+    if (!x || !y) return x || y; const n = q => (q.pick || []).filter(p => p != null).length;
+    if (x.started !== y.started && n(y) > n(x)) [x, y] = [y, x]; // two starts: the fuller one stays, its open questions are filled from the other
+    return { ...x, pick: x.pick.map((p, i) => p ?? (y.pick || [])[i] ?? null), sure: x.sure.map((p, i) => p ?? (x.pick[i] == null || x.pick[i] === (y.pick || [])[i] ? (y.sure || [])[i] ?? null : null)), secs: x.secs.map((p, i) => Math.max(p || 0, (y.secs || [])[i] || 0)) };
+  }
+  const later = (x, y, at) => (!x ? y : !y ? x : at(x) >= at(y) ? x : y);
+  function merge(a, b) { // a: this device (or what a page sent), b: her account
+    a = a || {}; b = b || {};
+    const n = (a.saved || 0) >= (b.saved || 0) ? a : b, o = n === a ? b : a, out = { ...o, ...n };
+    const at = new Map(); for (const s of [...(o.sessions || []), ...(n.sessions || [])]) { if (!s || !s.kind) continue; const id = idOf(s); at.set(id, at.has(id) ? fuller(at.get(id), s) : s); }
+    out.sessions = [...at.values()].sort((x, y) => String(x.finished).localeCompare(String(y.finished)));
+    if (!out.sessions.length && !a.sessions && !b.sessions) delete out.sessions;
+    const gone = [...new Set([...(o.gone || []), ...(n.gone || [])])].slice(-200); if (gone.length) out.gone = gone;
+    const len = q => (q.answers || q.items || []).length, over = x => !x || gone.includes(x.sid || idOf(x)) || (at.has(idOf(x)) && (!(x.answers || x.items) || nItems(at.get(idOf(x))) >= len(x))); // finished elsewhere with as many answers, or thrown away
+
+    const mocks = { ...(o.mocks || {}) }; for (const [k, v] of Object.entries(n.mocks || {})) { const w = mocks[k]; if (!w || String(v.date) > String(w.date) || (v.date === w.date && ((v.right || v.ok || 0) >= (w.right || w.ok || 0)))) mocks[k] = v; }
+    if (Object.keys(mocks).length || n.mocks || o.mocks) out.mocks = mocks;
+    for (const [f, fn] of [['openQ', openQ], ['open', openMC]]) if (a[f] || b[f]) { const r = {}; for (const k of new Set([...Object.keys(n[f] || {}), ...Object.keys(o[f] || {})])) { const x = (n[f] || {})[k], y = (o[f] || {})[k], kx = x && { kind: k, ...x }, ky = y && { kind: k, ...y }, m = fn(over(kx) ? null : x, over(ky) ? null : y); if (m) r[k] = m; } out[f] = r; }
+    { // unfinished mocks and rounds of the algebra page: the longer copy of each; the one this device is at stays in front
+      const un = new Map(); for (const q of [a.inprog, ...(a.parked || []), b.inprog, ...(b.parked || [])]) if (q && !over(q)) { const id = idOf(q), w = un.get(id); if (!w || len(q) > len(w)) un.set(id, q); }
+      const front = [a.inprog, b.inprog].find(q => q && un.has(idOf(q))), id = front ? idOf(front) : [...un.keys()][0]; delete out.inprog; delete out.parked;
+      if (id !== undefined) { out.inprog = un.get(id); un.delete(id); const rest = [...un.values()].sort((x, y) => String(x.started).localeCompare(String(y.started))); if (rest.length) out.parked = rest; }
+    }
+    { // an unfinished live round of the causal page: the fuller copy; of two different rounds the older one counts as finished
+      const x = over(a.openLive) ? null : a.openLive, y = over(b.openLive) ? null : b.openLive; let o1 = x || y;
+      if (x && y) { if (idOf(x) === idOf(y)) o1 = len(y) > len(x) ? y : x; else { const old = String(x.started) < String(y.started) ? x : y; o1 = old === x ? y : x; out.sessions = put(out.sessions || [], old).sort((p, q) => String(p.finished).localeCompare(String(q.finished))); } }
+      if (o1) out.openLive = o1; else delete out.openLive;
+    }
+    const pic = later(n, o, h => (h.ab || {}).at || h.profAt || 0), p2 = pic === n ? o : n; // the picture: ab + hist (causal), profile + calibLearned (algebra)
+    for (const f of ['ab', 'hist', 'profile', 'calibLearned', 'profAt']) { const v = pic[f] !== undefined ? pic[f] : p2[f]; if (v !== undefined) out[f] = v; }
+    for (const f of ['feedback', 'letters', 'scans']) if (a[f] || b[f]) out[f] = { ...(o[f] || {}), ...(n[f] || {}) };
+    if (a.sent || b.sent) { out.sent = { ...(o.sent || {}) }; for (const [k, v] of Object.entries(n.sent || {})) out.sent[k] = Math.max(v, out.sent[k] || 0); }
+    if (a.fresh || b.fresh) out.fresh = (n.fresh || []).length >= (o.fresh || []).length ? n.fresh || [] : o.fresh;
+    if (n.notice === undefined) delete out.notice;
+    { // which answers were checked again: stays, unless the copy that was not brings sessions the other does not have
+      const r = String(a.recheck || '') >= String(b.recheck || '') ? a : b, q = r === a ? b : a, ids = new Set((r.sessions || []).map(idOf)); if (r.recheck && ((r.recheck === q.recheck) || (q.sessions || []).every(s => ids.has(idOf(s))))) out.recheck = r.recheck; else delete out.recheck;
+    }
+    const anon = b.anon || a.anon; if (anon) out.anon = anon; if (a.link) out.link = a.link; else delete out.link;
+    if (a.saved || b.saved) out.saved = Math.max(a.saved || 0, b.saved || 0);
+    return out;
+  }
+  const canon = v => (Array.isArray(v) ? '[' + v.map(x => canon(x === undefined ? null : x)).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v));
+  const same = (x, y) => canon(x) === canon(y);
+  const lite = h => h && { ...h, link: undefined, sessions: (h.sessions || []).map(s => [idOf(s), nItems(s), rights(s)]) }; // the same work in it? (old rounds may be slimmed on a device)
+  const api = { merge, openQ, idOf, same, lite, put };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FusionMerge = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* Fusion account: a hub keeps the page's whole store too, so the student can go on at any device, and it marks open answers.
+   The personal link brings the key once (#u=...); the key stays on this device and leaves the address bar. Without a key
+   nothing changes: the page works on this device only, as before.
+   Each page (window.FUSION_APP) has its own key and its own waiting room, so two Fusion pages in one browser never mix.
+   The hub's address changes when it restarts; it is read from a gist. Photos and answers wait in IndexedDB until the hub
+   has them, so nothing is lost when the hub is off or the phone is offline. Merging: hubmerge.js, the same as on the hub. */
+(function (root) {
+  'use strict';
+  const APP = root.FUSION_APP, GIST = '7898aee753b24818118310ce1db7f99d', LK = 'fusion.hub.' + APP, FM = root.FusionMerge;
+  if (!APP || !FM) throw new Error('hubsync: FUSION_APP and hubmerge.js come first');
+  const get = () => { try { return JSON.parse(localStorage.getItem(LK) || '{}'); } catch (e) { return {}; } };
+  const set = o => { try { localStorage.setItem(LK, JSON.stringify({ ...get(), ...o })); } catch (e) {} };
+  (function takeKey() {
+    const m = location.hash.match(/[#&]u=([A-Za-z0-9_-]{16,64})/); if (!m) return;
+    if (get().key !== m[1]) set({ key: m[1], since: Date.now(), own: false }); const rest = location.hash.replace(/([#&])u=[A-Za-z0-9_-]+&?/, '$1').replace(/^#$|&$/, '');
+    history.replaceState(null, '', location.pathname + location.search + rest);
+  })();
+  const key = () => get().key || null, forget = () => { try { localStorage.removeItem(LK); } catch (e) {} };
+
+  /* ---------- a tiny IndexedDB (in memory when the browser has none): answers and photos that wait for the hub ---------- */
+  /* a phone can drop the connection when the page goes to the background (Safari does): then it is opened again once; when that
+     fails too, or the browser gives no answer within 3 seconds, things are kept in memory and still sent */
+  let dbp = null, noDb = 0; const mem = new Map(), limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ms))]);
+  const db = () => dbp || (dbp = limit(new Promise((ok, no) => { const r = indexedDB.open('fusion-hub-' + APP, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const d = r.result; d.onclose = () => { dbp = null; }; d.onversionchange = () => { d.close(); dbp = null; }; ok(d); }; r.onerror = r.onblocked = () => no(r.error || new Error('blocked')); }), 3000));
+  const tx = async (mode, fn) => { // null: no database now
+    if (Date.now() < noDb) return null;
+    for (let i = 0; i < 2; i++) { try { const d = await db(); return { v: await limit(new Promise((ok, no) => { const t = d.transaction('kv', mode), r = fn(t.objectStore('kv')); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error || new Error('aborted')); }), 10000) }; } catch (e) { dbp = null; } }
+    noDb = Date.now() + 30e3; return null;
+  };
+  const idb = { get: async k => { if (mem.has(k)) return mem.get(k); const r = await tx('readonly', s => s.get(k)); return r ? r.v : undefined; },
+    put: async (k, v) => { const r = await tx('readwrite', s => s.put(v, k)); if (r) mem.delete(k); else mem.set(k, v); },
+    del: async k => { mem.delete(k); await tx('readwrite', s => s.delete(k)); },
+    keys: async p => { const r = await tx('readonly', s => s.getAllKeys()); return [...new Set([...((r && r.v) || []), ...mem.keys()])].filter(k => String(k).startsWith(p)); },
+    delIf: async (k, id) => { if (mem.has(k)) { if (mem.get(k).id === id) mem.delete(k); else return; } await tx('readwrite', s => { const r = s.get(k); r.onsuccess = () => { if (r.result && r.result.id === id) s.delete(k); }; }); } };
+
+  /* ---------- talking to the hub ---------- */
+  let state = 'off'; const fns = [];
+  const status = s => { if (s === state) return; state = s; fns.forEach(f => { try { f(s); } catch (e) {} }); };
+  const lost = e => { status(e && e.message === 'key' ? 'badkey' : 'offline'); };
+  async function other(c) { try { const r = await fetch(`https://gist.githubusercontent.com/enislucas/${GIST}/raw/hub.txt?t=${Date.now()}`, { cache: 'no-store' }), u = r.ok ? (await r.text()).trim() : ''; if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u)) { set({ url: u, urlAt: Date.now() }); return u; } } catch (e) {} return c.url || null; }
+  async function where(fresh) { // the hub's address: at most one look-up every 2 minutes (GitHub allows 60 an hour)
+    if (root.FUSION_HUB_URL) return root.FUSION_HUB_URL; // tests
+    const c = get(), now = Date.now(); if (now - (c.lookAt || 0) < 120e3) return c.url || null; if (!fresh && c.url && now - (c.urlAt || 0) < 20 * 60e3) return c.url;
+    set({ lookAt: now });
+    try {
+      const r = await fetch(`https://api.github.com/gists/${GIST}`, { cache: 'no-store' }); if (!r.ok) return other(c); // GitHub's limit counts per network: a whole campus can share one
+      const u = String((((await r.json()).files || {})['hub.txt'] || {}).content || '').trim();
+      if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u)) { set({ url: u, urlAt: now }); return u; }
+      if (u === 'offline') { set({ url: null }); return null; }
+    } catch (e) {}
+    return other(c);
+  }
+  async function call(path, o = {}, again) {
+    if (!key()) throw new Error('no key');
+    const was = get().url, u = await where(again); if (!u) throw new Error('offline'); if (again && u === was && !root.FUSION_HUB_URL) throw new Error('offline');
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), o.timeout || 12000);
+    try {
+      const r = await fetch(u + path, { method: o.method || 'GET', headers: { 'content-type': 'application/json', 'x-fusion-key': key(), 'x-fusion-app': APP }, body: o.body ? JSON.stringify(o.body) : undefined, signal: ctl.signal, cache: 'no-store' });
+      if (r.status === 401 || r.status === 403) throw new Error('key');
+      const j = await r.json().catch(() => null); if (!j) throw new Error('no hub there'); if (j.now) { const off = j.now - Date.now(); if (Math.abs(off - (get().off || 0)) > 5000) set({ off: Math.abs(off) > 5000 ? off : 0 }); } return { status: r.status, j };
+    } catch (e) { if (!again && e.message !== 'key') return call(path, o, true); throw e; } finally { clearTimeout(t); }
+  }
+
+  /* ---------- the store: pulled at the start and whenever the page comes back in view, pushed after every save ---------- */
+  let page = null, busy = false, dirty = false, timer = null, retry = null, pulled = 0, pushed = 0, opened = null, ready = false, rev = 0; const first = new Promise(r => { opened = r; });
+  const mine = () => ({ ...page.get(), link: undefined }), now = () => Date.now() + (get().off || 0); // the hub's clock, so that two devices agree on what is later
+  /* the first time with a personal link: work that was in this browser before the link is only added when it is the student's.
+     Two buttons over the page; until one is pressed nothing goes to the account and nothing is removed. */
+  let card = null; const isOld = x => !!x && Date.parse(x.started || x.finished) < (get().since || 0) - 1000;
+  function own() { // true: known
+    if (get().own !== false) return true; const h = page.get(), ses = (h.sessions || []).filter(isOld), un = [...Object.values(h.openQ || {}), ...Object.values(h.open || {}), h.inprog, ...(h.parked || []), h.openLive].filter(isOld);
+    if (!ses.length && !un.length) { set({ own: true }); return true; }
+    status('ask'); if (card && document.body.contains(card)) return false;
+    const m = ses.filter(s => s.kind !== 'live').length, l = ses.length - m, say = (k, w) => (k ? `${k} ${w}${k > 1 ? 's' : ''}` : ''), what = [say(m, 'finished mock'), say(l, 'live round'), un.length ? `${un.length} unfinished` : ''].filter(Boolean).join(', ');
+    card = document.createElement('div'); card.id = 'hubask'; card.className = 'noprint'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Is this your work?'); card.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(20,26,40,.55);display:grid;place-items:center;padding:16px';
+    card.innerHTML = `<div style="background:#fff;color:#1d2433;border-radius:14px;padding:20px 24px;max-width:460px;font-size:16px;line-height:1.5"><b style="font-size:19px">Is this your work?</b><div>There is already Fusion work in this browser: ${what}.</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button type="button" data-mine="1">Yes, it is mine: add it to my account</button><button type="button" data-mine="" class="ghost">No, somebody else made it</button></div></div>`;
+    card.querySelectorAll('button').forEach(b => { b.onclick = async () => { card.querySelectorAll('button').forEach(x => { x.disabled = true; }); if (!b.dataset.mine) await leaveOut(); set({ own: true }); card.remove(); card = null; cover(false); status('connecting'); sync(); }; });
+    document.body.append(card); cover(true); card.querySelector('button').focus(); return false;
+  }
+  const cover = on => { [...document.body.children].forEach(e => { if (e !== card) e.inert = on; }); }; // nothing behind it can be opened: an old mock that is open would save itself again
+  async function leaveOut() { // only what is older than the link goes (a copy stays in this browser's database); what she did since then stays
+    const h = page.get(), out = {}, some = o => Object.fromEntries(Object.entries(o || {}).filter(([, q]) => !isOld(q))); await idb.put('aside:' + Date.now(), h).catch(() => {});
+    for (const f of ['link', 'saved']) if (h[f] !== undefined) out[f] = h[f];
+    const ses = (h.sessions || []).filter(x => !isOld(x)), park = (h.parked || []).filter(x => !isOld(x)), mocks = Object.fromEntries(Object.entries(h.mocks || {}).filter(([, v]) => v && !isOld({ finished: v.date })));
+    if (ses.length) { out.sessions = ses; for (const f of ['ab', 'hist', 'profile', 'calibLearned', 'profAt']) if (h[f] !== undefined) out[f] = h[f]; } if (park.length) out.parked = park; if (Object.keys(mocks).length) out.mocks = mocks;
+    for (const f of ['openQ', 'open']) { const r = some(h[f]); if (Object.keys(r).length) out[f] = r; } for (const f of ['inprog', 'openLive']) if (h[f] && !isOld(h[f])) out[f] = h[f];
+    page.set(out); try { if (page.changed) page.changed(); } catch (e) { console.error(e); }
+  }
+  function take(remote) { // what the account has that this device does not
+    if (!remote) return; const local = page.get(), all = FM.merge(local, remote), m = page.fit ? page.fit(all) : all; if (FM.same(m, local)) return;
+    page.set(m); try { if (page.changed) page.changed(); } catch (e) { console.error(e); }
+  }
+  async function pull() { // true: this device has something the account does not have yet
+    if (!own()) return false; pulled = Date.now(); const r = await call('/store'); if (r.status !== 200) throw new Error('hub ' + r.status); rev = r.j.rev || 0;
+    take(r.j.store); if (state === 'offline' || state === 'connecting') status('saved'); return !r.j.store || !FM.same(FM.lite(mine()), FM.lite(r.j.store));
+  }
+  async function push() {
+    if (!page || !key() || !own()) return; if (busy) { dirty = true; return; } busy = true; dirty = false; clearTimeout(retry); clearTimeout(timer); timer = null; pushed = Date.now();
+    try {
+      const r = await call('/store', { method: 'PUT', body: { store: mine() }, timeout: 40000 }); if (r.status !== 200) throw new Error('hub ' + r.status);
+      rev = r.j.rev || rev; take(r.j.store); status('saved');
+    } catch (e) { lost(e); retry = setTimeout(push, 60e3); }
+    finally { busy = false; if (dirty) later(); }
+  }
+  function later() { if (!page || !key()) return; clearTimeout(timer); if (state === 'saved') status('saving'); timer = setTimeout(push, Math.max(1500, 5000 - (Date.now() - pushed))); } // while she types: at most every 5 seconds
+  async function start(p) { // p = { get(), set(v), changed() }
+    page = p; if (!key()) { ready = true; opened(); return; } status('connecting'); await sync(); ready = true; opened(); flush();
+  }
+  async function sync() { if (!own()) return; try { if (await pull()) await push(); else status('saved'); } catch (e) { lost(e); retry = setTimeout(push, 60e3); } }
+  const settled = (ms = 8000) => (ready ? Promise.resolve() : Promise.race([first, new Promise(r => setTimeout(r, ms))])); // before a new mock starts: the account was read once
+  const back = () => { if (page && key() && ready) { if (Date.now() - pulled > 10e3) pull().then(x => { if (x) push(); }).catch(lost); flush(); } };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); else setTimeout(() => { if (timer) push(); }, 0); }); // after the page has kept its own last changes
+  addEventListener('online', back);
+
+  /* ---------- open answers: queued in IndexedDB, sent until none is left, marked on the hub ---------- */
+  let flushing = false, more = false, flushT = null; const me = () => { let h = 5381; for (const c of key() || '') h = (h * 33 + c.charCodeAt(0)) >>> 0; return h.toString(36); }; // two links in one browser: each sends only its own
+  async function answer(a) { // { sid, mock, q, text, photos: [dataURL jpeg] or null (this device does not have them: the hub keeps its own), want, ts, context, exact }
+    const k = `${me()}:${a.sid}:${String(a.q).padStart(2, '0')}`; await idb.put('out:' + k, { ...a, id: `${Date.now()}-${Math.random()}` }); await idb.del('bad:' + k); flush();
+  }
+  async function flush() {
+    if (!key()) return; if (flushing) { more = true; return; } flushing = true; clearTimeout(flushT); let did = false;
+    try {
+      do {
+        more = false; let fail = null;
+        for (const k of (await idb.keys(`out:${me()}:`)).sort()) {
+          const a = await idb.get(k); if (!a) continue; const { id, ...body } = a;
+          const r = await call('/answer', { method: 'POST', body, timeout: 60000 });
+          if (r.status === 400) { await idb.put('bad:' + k.slice(4), a); await idb.delIf(k, id); } else if (r.status === 200) { did = true; await idb.delIf(k, id); } else fail = new Error('hub ' + r.status); // one that fails does not hold up the others
+        }
+        if (fail) throw fail;
+      } while (more || (await idb.keys(`out:${me()}:`)).length);
+      if (did && state === 'offline') push();
+    } catch (e) { lost(e); flushT = setTimeout(flush, 20e3); }
+    finally { flushing = false; }
+  }
+  const qs = p => idb.keys(p).then(k => k.map(x => +x.split(':').pop())), waiting = sid => qs(`out:${me()}:${sid}:`), refused = sid => qs(`bad:${me()}:${sid}:`);
+  async function marks(sid) { try { const r = await call(`/marks?sid=${encodeURIComponent(sid)}`); if (r.status === 200) { if (state === 'offline') push(); else if (page && ready && !busy && (r.j.rev || 0) > rev && Date.now() - pulled > 3000) pull().then(x => { if (x) push(); }).catch(lost); return r.j; } } catch (e) { lost(e); } return null; }
+  async function photo(sid, q, i) { try { const r = await call(`/photo?sid=${encodeURIComponent(sid)}&q=${q}&i=${i}`, { timeout: 30000 }); return r.status === 200 ? r.j.data : null; } catch (e) { return null; } }
+
+  async function read(b) { const r = await call('/read', { method: 'POST', body: b, timeout: 45000 }); if (r.status !== 200) throw new Error('hub ' + r.status); return r.j.answers; } // the answers written on the photo, one per part (null: not there)
+
+  /* ---------- a photo of the working: smaller and JPEG (about 150 to 300 KB, never above 1.4 MB) ---------- */
+  function shrink(file, max = 1600) {
+    return new Promise((ok, no) => {
+      const u = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        let q = 0.8, d = c.toDataURL('image/jpeg', q); while (d.length > 1.9e6 && q > 0.3) { q -= 0.15; d = c.toDataURL('image/jpeg', q); } ok(d); };
+      im.onerror = () => { URL.revokeObjectURL(u); no(new Error('not a picture')); }; im.src = u;
+    });
+  }
+  const sig = a => a.map(p => { let h = 5381; for (let i = 0; i < p.length; i += 7) h = (h * 33 + p.charCodeAt(i)) >>> 0; return p.length.toString(36) + h.toString(36); }).join('.'); // the same photos, the same signature
+
+  root.FusionHub = { key, forget, now, on: f => fns.push(f), state: () => state, start, settled, later, answer, flush, waiting, refused, marks, photo, read, shrink, sig, idb, push };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
 'use strict';
 const F = window.Fusion, LOOKAHEAD = 0; // 1 when grading goes through an AI: the next question is then ready while the last is graded
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const KEY = 'fusion.linalg.v2';
-const store = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } },
-  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} } };
-const save = fn => { const h = store.get(); fn(h); store.set(h); };
+/* a full device: go on from memory (the account gets it all), and say so once */
+let ram = null; const full = () => { if (document.querySelector('.fullnote')) return; const d = document.createElement('div'); d.className = 'fullnote'; d.style.cssText = 'position:fixed;left:10px;right:10px;bottom:10px;z-index:60;background:#fff4e0;border:1px solid #e0a030;border-radius:10px;padding:10px 14px;font-size:14px'; d.innerHTML = `<b>The storage of this browser is full.</b> ${FusionHub.key() ? 'Your work is still saved in your Fusion account. Keep this page open until it says "Saved".' : 'Make some space, or your last answers are gone when you close this page.'} <button class="ghost" style="padding:2px 10px">OK</button>`; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); };
+const store = { get() { if (ram) return JSON.parse(ram); try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }, set(v) { const t = JSON.stringify(v); try { localStorage.setItem(KEY, t); ram = null; return true; } catch (e) { ram = t; return false; } } };
+const save = fn => { const h = store.get(); fn(h); h.saved = FusionHub.now(); if (!store.set(h)) full(); FusionHub.later(); };
+const chip = document.createElement('div'); chip.className = 'hubchip'; chip.hidden = true; document.body.append(chip);
+FusionHub.on(st => { chip.hidden = !FusionHub.key(); chip.className = 'hubchip' + (/offline|badkey/.test(st) ? ' off' : ''); chip.textContent = ({ connecting: 'Connecting…', saving: 'Saving…', saved: '✓ Saved in your Fusion account', offline: 'Offline: saved on this device for now', badkey: 'This link is not active any more', ask: 'One question first: see the top of the page' })[st] || ''; });
+let atHome = false, playing = false, pend = {};
+const throwAway = h => { if (h.inprog) { h.gone = (h.gone || []).concat([h.inprog.sid]); delete h.inprog; } };
+/* more than one unfinished mock or round (started on two devices): the one she is at in front, the others parked */
+const front = (h, sid) => { const all = [h.inprog, ...(h.parked || [])].filter(Boolean), q = sid ? all.find(x => x.sid === sid) : all[0], rest = all.filter(x => x !== q); if (!q) return null; h.inprog = q; if (rest.length) h.parked = rest; else delete h.parked; return q; };
+const phKey = (sid, n) => `ph:${sid}:${n}`, plain = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const BANK_CAL = () => F.loadCalib(window.FUSION_CALIB || null); // pooled calibration when one is built in, else the hand ratings
 const MOCKS = F.fixedMocks(F.MOCK_THROUGH), NAMES = ['A', 'B'];
 const TUTOR = 'your tutor';
@@ -663,7 +930,9 @@ const TOPIC_LESSON = { SYS: 'lesson 1', MAP: 'lessons 2 and 3', MAT: 'lessons 3 
 let S = null, cur = null, t0 = 0, startedAt = null, tick = null;
 const g1 = x => (Math.round(x * 10) / 10).toFixed(1), pct = x => Math.round(100 * x) + '%';
 const level = m => (m >= 0.75 ? 'strong' : m >= 0.5 ? 'getting there' : 'needs work');
-const through = () => store.get().through || F.MOCK_THROUGH;
+/* a lesson opens in Fusion live when it has been given (its end, Dutch time) */
+const TAUGHT = [[7, '2026-12-21T13:25+01:00'], [8, '2026-12-22T09:45+01:00']], unlocked = () => TAUGHT.reduce((m, [l, t]) => (FusionHub.now() >= Date.parse(t) ? Math.max(m, l) : m), F.MOCK_THROUGH);
+const through = () => store.get().through || unlocked();
 const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function anonId() { const h = store.get(); if (!h.anon) { h.anon = 'a' + Math.random().toString(36).slice(2, 10); store.set(h); } return h.anon; }
 /* one file for the tutor: saved, then uploaded to the private inbox (graded there and the tutor is notified); WhatsApp as fallback */
@@ -740,7 +1009,7 @@ function recheck() {
     const near = (p, q) => p && q && Math.abs(p.mean - q.mean) < 1e-6 && Math.abs(p.sd - q.sd) < 1e-6;
     const same = near(replayAll(h.sessions, (r, n, k, st) => !!st.right), h.profile);
     h.sessions.forEach((r, a) => (r.items || []).forEach((it, n) => it.steps.forEach((st, k) => { if (fixed.has(`${a}:${n}:${k}`)) { st.right = true; st.recheck = RECHECK; } })));
-    if (same) h.profile = replayAll(h.sessions, (r, n, k, st) => !!st.right);
+    if (same) { h.profile = replayAll(h.sessions, (r, n, k, st) => !!st.right); h.profAt = Date.now(); }
     for (const r of h.sessions) if (r.kind !== 'live' && h.mocks && h.mocks[r.kind] && h.mocks[r.kind].date === r.finished)
       h.mocks[r.kind].right = r.items.reduce((s, it) => s + it.steps.filter(x => x.right).length, 0);
     h.notice = `Fusion re-checked your answers with its improved checker: ${fixed.size} answer${fixed.size === 1 ? ' that was' : 's that were'} marked wrong ${fixed.size === 1 ? 'is' : 'are'} right after all (vectors written as columns count now)${same ? ', and your picture is updated' : ''}.`;
@@ -748,56 +1017,66 @@ function recheck() {
 }
 
 function home() {
-  clearInterval(tick);
+  clearInterval(tick); atHome = true; playing = false;
   try { recheck(); } catch (e) { console.error('recheck', e); }
-  const h = store.get(), done = h.mocks || {}, L = through(), consent = h.consent ?? null;
+  const h = store.get(), done = h.mocks || {}, L = through(), consent = h.consent ?? null, ip = front(h);
   const mockCard = (k, i) => { const d = done[k];
     return `<div class="card"><div class="mut small">Step ${i + 1} · diagnostic</div><h2>Mock exam ${k} ${d ? '<span class="done">✓ done</span>' : ''}</h2>
       <div>${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH} (only what we covered), in course order, like a real paper. Answers and worked solutions at the end. No calculator.</div>
-      ${d ? `<div class="mut small">Done ${d.date.slice(0, 10)}: ${d.right}/${d.steps} steps right.</div>` : ''}
+      ${d ? `<div class="mut small">Done ${d.date.slice(0, 10)}: ${d.right}/${d.steps} steps right. ${(h.sessions || []).some(r => r.kind === k && canLook(r)) ? `<a href="#" data-look="${k}">Look at it again</a>` : ''}</div>` : ''}
       <div class="row"><button ${i === 1 && !done.A ? 'class="ghost"' : ''} data-go="${k}">${d ? 'Do it again' : 'Start mock ' + k}</button><span class="mut small">about 60 to 90 minutes · same paper as the PDF</span></div></div>`; };
   const ready = done.A && done.B;
   $('#app').innerHTML = `<h1>Fusion <span class="mut" style="font-weight:400">· Linear Algebra</span></h1>
   <div class="mut">Beta. First the two diagnostic mocks, to see where you are. Then Fusion live opens: it adapts to you, question by question, as often as you like.</div>
+  ${ip ? `<div class="card notice"><h2 style="margin-top:0">Unfinished: ${ip.go === 'live' ? 'a Fusion live round' : 'mock ' + ip.go}</h2><div>${ip.answers.length} question${ip.answers.length === 1 ? '' : 's'} answered, started ${ip.started.slice(0, 10)}. It was kept for you${FusionHub.key() ? ', on every device with your link' : ''}: go on where you stopped.</div><div class="row"><button id="resume">Go on</button><button class="ghost" id="drop">Throw it away</button></div></div>` : ''}
+  ${(h.parked || []).map(q => `<div class="card notice"><h2 style="margin-top:0">Also unfinished: ${q.go === 'live' ? 'a Fusion live round' : 'mock ' + q.go}</h2><div>${q.answers.length} question${q.answers.length === 1 ? '' : 's'} answered, started ${q.started.slice(0, 10)}.</div><div class="row"><button class="ghost" data-park="${q.sid}">Go on with this one</button></div></div>`).join('')}
   ${whereCard(h)}
-  <div class="card"><b>How to do the mocks.</b> Work on paper (no calculator), type your final answers here, then add photos of your paper at the end: ${TUTOR} grades your written work too.
+  <div class="card"><b>How to do the mocks.</b> Work on paper (no calculator) and type your final answers here. ${FusionHub.key() ? 'Add a photo of your working under a question: Fusion reads it and tells you where it goes wrong. Everything is saved, you do not have to send anything.' : `Then add photos of your paper at the end: ${TUTOR} grades your written work too.`}
     Prefer paper only? <a href="mocks.pdf" download>Download both mocks (one PDF, questions only)</a>.</div>
   ${mockCard('A', 0)}${mockCard('B', 1)}
   <div class="card"><div class="mut small">Step 3 · live</div><h2>Fusion live</h2>
     <div>Questions picked for you one at a time from lessons 1 to ${L}: more where you're weak, at a level where you get most right but not all. Feedback and the worked solution after each one. Stop whenever you want.</div>
-    <div class="row">${ready ? '<button data-go="live">Start Fusion live</button><span class="mut small">rounds of up to 12 questions, as many as you like</span>' : '<button disabled>Opens after mocks A and B</button>'}</div></div>
-  ${(h.sessions || []).length ? `<div class="card"><b>Send everything to ${TUTOR}</b><div class="mut small">One file with all your mocks and rounds. Every mock in it is graded, and the feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
+    <div class="row">${ready ? '<button data-go="live">Start Fusion live</button><span class="mut small">rounds of up to 12 questions, as many as you like</span>' : '<button disabled>Opens after mocks A and B</button>'}${(h.sessions || []).some(r => r.kind === 'live' && canLook(r)) ? '<a href="#" class="small" data-look="live">Look at your last round again</a>' : ''}</div></div>
+  ${(h.sessions || []).length && !FusionHub.key() ? `<div class="card"><b>Send everything to ${TUTOR}</b><div class="mut small">One file with all your mocks and rounds. Every mock in it is graded, and the feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
   <div class="card consent"><b>Quick question</b>
     <div style="margin:4px 0 8px">Can I use your answers to train the AI behind Fusion? Anonymous: no name, nothing that leads back to you. Saying no changes nothing.</div>
     <label><input type="radio" name="c" value="yes" ${consent === true ? 'checked' : ''}> Yes, go ahead</label>&nbsp;&nbsp;
     <label><input type="radio" name="c" value="no" ${consent === false ? 'checked' : ''}> No thanks</label></div>
   <details class="small mut"><summary>How does it work?</summary>
-    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. It also keeps track of how hard each question type really is, so it gets sharper over time. Everything stays on this device.</p>
+    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. It also keeps track of how hard each question type really is, so it gets sharper over time. ${FusionHub.key() ? 'Everything is saved on this device and in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
     <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry.</p></details>
   <details class="small mut"><summary>Settings (for ${TUTOR})</summary>
     <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>lessons 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
     <p><button class="ghost" id="reset">Reset this device</button></p></details>`;
   if (h.notice) { const n = document.createElement('div'); n.className = 'card notice'; n.innerHTML = `${h.notice} <button class="ghost" id="nok">OK</button>`; $('#app').prepend(n); $('#nok').onclick = () => { save(x => { delete x.notice; }); home(); }; }
   $$('input[name=c]').forEach(i => i.onchange = () => { save(h => { h.consent = i.value === 'yes'; }); home(); });
-  $$('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
+  $$('[data-go]').forEach(b => b.onclick = async () => { const go = b.dataset.go; if (!ip && FusionHub.key()) { b.disabled = true; b.textContent = 'One moment…'; await FusionHub.settled(); if (front(store.get())) return home(); } // her account first: maybe she began at another device
+    if (ip && !confirm(`You have an unfinished ${ip.go === 'live' ? 'live round' : 'mock ' + ip.go}. Start a new one instead? The unfinished one is thrown away.`)) return; if (ip) save(x => { front(x, ip.sid); throwAway(x); }); start(go); });
+  $$('[data-look]').forEach(b => b.onclick = e => { e.preventDefault(); look((store.get().sessions || []).filter(r => r.kind === b.dataset.look && canLook(r)).pop()); });
+  if ($('#resume')) $('#resume').onclick = () => { save(x => { front(x, ip.sid); }); start(ip.go, true); };
+  $$('[data-park]').forEach(b => b.onclick = () => { save(x => { front(x, b.dataset.park); }); const q = store.get().inprog; if (q) start(q.go, true); });
+  if ($('#drop')) $('#drop').onclick = () => { if (confirm('Throw the unfinished one away?')) { save(x => { front(x, ip.sid); throwAway(x); }); home(); } };
   $('#thr').onchange = e => { save(h => { h.through = +e.target.value; }); home(); };
   if ($('#all')) $('#all').onclick = () => { const h = store.get(); sendFlow($('#all'), { anon: anonId(), consent: h.consent ?? null, sessions: h.sessions || [], calibLearned: h.calibLearned || null }, `fusion_${anonId()}_progress_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`); };
-  $('#reset').onclick = () => { if (confirm('Delete all Fusion data on this device?')) { localStorage.removeItem(KEY); home(); } };
+  $('#reset').onclick = () => { if (confirm(FusionHub.key() ? 'Delete all Fusion data on this device? Your Fusion account keeps it: open your personal link to get it back here.' : 'Delete all Fusion data on this device?')) { localStorage.removeItem(KEY); FusionHub.forget(); location.reload(); } };
 }
 
-function start(go) {
-  const h = store.get(), pr = h.profile, wid = q => ({ mean: q.mean, sd: Math.min(1.2, Math.hypot(q.sd, 0.3)) });
+function start(go, resume) {
+  atHome = false; playing = true; pend = {}; const h = store.get(), ip = resume ? h.inprog : null, pr = h.profile, wid = q => ({ mean: q.mean, sd: Math.min(1.2, Math.hypot(q.sd, 0.3)) });
   // memory across sessions: start from her last picture, widened a little because she keeps learning
-  const prior = pr ? Object.assign(wid(pr), { topic: Object.fromEntries(Object.entries(pr.topic || {}).map(([t, q]) => [t, wid(q)])) }) : null;
+  const prior = ip ? ip.prior : pr ? Object.assign(wid(pr), { topic: Object.fromEntries(Object.entries(pr.topic || {}).map(([t, q]) => [t, wid(q)])) }) : null;
   const live = go === 'live';
-  S = new F.Session({ mode: live ? 'live' : 'fixed', seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, through: live ? through() : F.MOCK_THROUGH,
-    calib: BANK_CAL(), shadow: F.loadCalib(h.calibLearned), prior, items: live ? null : MOCKS[NAMES.indexOf(go)], n: 12 });
-  S.go = go; PHOTOS = []; startedAt = new Date().toISOString(); S.t00 = Date.now();
+  const seed = ip ? ip.seed : (Date.now() ^ (Math.random() * 1e9)) >>> 0, thr = ip ? ip.through : live ? through() : F.MOCK_THROUGH, shadow0 = ip ? ip.shadow : h.calibLearned || null;
+  S = new F.Session({ mode: live ? 'live' : 'fixed', seed, through: thr, calib: BANK_CAL(), shadow: F.loadCalib(shadow0), prior, items: live ? null : MOCKS[NAMES.indexOf(go)], n: 12 });
+  S.go = go; PHOTOS = []; startedAt = ip ? ip.started : new Date().toISOString(); S.t00 = Date.now() - 1000 * (ip ? ip.secs || 0 : 0);
+  S.sid = ip ? ip.sid : `${anonId()}-${go}-${startedAt.slice(0, 19).replace(/[:T]/g, '-')}`;
+  if (ip) { let k = 0; for (const a of ip.answers) { const it = S.next(LOOKAHEAD); if (!it) break; if (a.fam && a.fam !== it.fam) { S.queue.unshift(it); save(x => { x.inprog.answers = x.inprog.answers.slice(0, k); }); break; } S.answer(it, a.raws, a.secs); k++; } lateWork(S.items.slice(), S.sid, go).catch(console.error); } // the questions changed since then: go on from the last one that is the same
+  else save(x => { if (x.inprog) x.parked = [x.inprog, ...(x.parked || [])]; x.inprog = { go, seed, prior, through: thr, shadow: shadow0, started: startedAt, sid: S.sid, answers: [], secs: 0 }; });
   clearInterval(tick); tick = setInterval(() => { const el = $('#clock'); if (el) el.textContent = clock(); }, 1000);
   nextQ();
 }
 const clock = () => { const s = Math.floor((Date.now() - S.t00) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const persist = () => save(h => { h.profile = S.profile(); h.calibLearned = S.shadow; });
+const persist = () => save(h => { h.profile = S.profile(); h.calibLearned = S.shadow; h.profAt = FusionHub.now(); });
 
 /* ---------- live grade band ---------- */
 function band(title) {
@@ -842,7 +1121,12 @@ function nextQ() {
     <div class="mut small">Question ${S.items.length + 1} of ${S.n} · ${F.TOPICS[cur.topic]}</div>
     <div class="qtext">${cur.html}</div>
     ${cur.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>${inputFor(s, i)}<div class="hint">${F.hintOf(s)}</div></div>`).join('')}
+    <div class="row" style="margin-top:12px"><label class="phbtn">📷 Add a photo of your working<input type="file" id="phq" accept="image/*" multiple style="display:none"></label><span class="mut small">optional${canRead() ? ': Fusion copies your answers from it into the empty boxes' : `: it goes to ${TUTOR} with the mock. Type your answers in the boxes too, only the boxes are marked`}</span></div><div class="thq" id="thq"></div><div id="rdn" class="small" role="status"></div>
     <div class="row"><button id="sub">Submit</button>${S.go === 'live' && S.items.length ? '<button class="ghost" id="stop">Stop here</button>' : ''}<span class="mut small">Work it out on paper first.</span></div></div>`;
+  const it0 = cur, S0 = S, qn = S.items.length + 1, thq = async () => { const a = (await FusionHub.idb.get(phKey(S.sid, qn)).catch(() => null)) || [], box = $('#thq'); if (!box) return; box.innerHTML = a.map((p, j) => `<div class="th"><img src="${p}" alt="Photo ${j + 1}"><button class="ghost x" data-x="${j}" aria-label="Remove this photo">×</button></div>`).join(''); $$('#thq [data-x]').forEach(b => b.onclick = async () => { a.splice(+b.dataset.x, 1); await FusionHub.idb.put(phKey(S.sid, qn), a); if (!a.length && S.phq) S.phq.delete(qn); thq(); if (S === S0 && cur === it0) { uncopy(it0); fillFromPhoto(it0, S0, qn); } }); };
+  $('#phq').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const SS = S; SS.phq = SS.phq || new Set(); SS.phq.add(qn); const it = cur; uncopy(it); if (canRead() && emptySteps(it).length) reading(it, 'busy'); $('#thq').insertAdjacentHTML('beforeend', '<span class="mut small">Adding your photo…</span>');
+    pend[qn] = Promise.resolve(pend[qn]).then(async () => { const a = (await FusionHub.idb.get(phKey(SS.sid, qn)).catch(() => null)) || []; for (const f of fs.slice(0, Math.max(0, 3 - a.length))) { try { a.push(await FusionHub.shrink(f)); } catch (x) { alert('This file is not a photo Fusion can read. Try a JPG or PNG.'); } } await FusionHub.idb.put(phKey(SS.sid, qn), a); if (!a.length) SS.phq.delete(qn); }).catch(x => { console.error(x); alert('The photo could not be kept on this device. Try again.'); }).then(() => { if (S === SS && S.items.length + 1 === qn) { thq(); fillFromPhoto(it, SS, qn); } }); };
+  thq(); FusionHub.idb.get(phKey(S.sid, qn)).then(a => { if (a && a.length && S === S0 && cur === it0 && !it0.rd) { (S.phq = S.phq || new Set()).add(qn); fillFromPhoto(it0, S0, qn); } }).catch(() => {}); // the page was closed after the photo
   const first = $('#app input.t, #app input.cell'); if (first) first.focus();
   $('#sub').onclick = submit;
   if ($('#stop')) $('#stop').onclick = () => { S.stop(); finish(); };
@@ -850,20 +1134,101 @@ function nextQ() {
   $$('#app .readas').forEach(d => { const el = d.previousElementSibling; el.oninput = () => { d.innerHTML = readAs(el.value); }; });
   window.scrollTo(0, 0);
 }
+/* ---------- answers written on paper: read from the photo into the EMPTY boxes; the student looks and submits, the exact check marks the boxes ---------- */
+let canRead = () => !!FusionHub.key(), readWork = b => FusionHub.read(b);
+const boxes = i => $$(`#app [data-s="${i}"]`), emptyRaw = r => r === '' || /\?/.test(r);
+const emptySteps = it => it.steps.map((s, i) => i).filter(i => (it.steps[i].type === 'choice' ? !$(`input[name=s${i}]:checked`) : boxes(i).every(e => !e.value.trim())));
+const shapeOf = s => ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
+function reading(it, state, filled = 0) {
+  it.rd = { state, asked: false }; const d = $('#rdn'); if (!d || cur !== it) return; d.className = 'small ' + (state === 'busy' ? 'mut' : '');
+  d.innerHTML = { busy: 'Fusion is reading your answers from the photo, a few seconds…', filled: `<b>Copied from your photo${filled < it.steps.length ? ' (what was empty and readable)' : ''}. Is it what you wrote?</b> Correct it if not, then press Submit.`, none: '<b>Fusion found no answer it can copy.</b> Type your answers in the boxes: only the boxes are marked.', typed: '' }[state];
+}
+function putStep(s, i, text) { // true: it fitted and is in the boxes
+  if (text == null) return false; const E = boxes(i), num = x => Number.isFinite(F.parseNum(x)), rows = String(text).split(/[;\n]+/).map(r => r.replace(/[()\[\]{}]/g, ' ').trim()).filter(Boolean).map(r => r.split(/[,\s]+/).filter(Boolean)); let v = null;
+  if (s.type === 'choice') { const w = String(text).trim().toLowerCase(), o = $$(`input[name=s${i}]`).find(e => e.value.toLowerCase() === w); if (!o) return false; o.checked = true; o.dataset.copy = o.value; return true; }
+  if (!rows.length || !rows.every(r => r.every(num))) return false;
+  if (s.type === 'num') v = rows.length === 1 && rows[0].length === 1 ? rows[0] : null;
+  else if (s.type === 'basis' || s.type === 'spanbasis') v = [rows.map(r => r.join(', ')).join('; ')];
+  else if (s.type === 'mat') v = rows.length === s.ans.length && rows.every((r, k) => r.length === s.ans[k].length) ? rows.flat() : null;
+  else v = rows.flat().length === s.ans.length ? rows.flat() : null; // a vector: across or down
+  if (!v || v.length !== E.length) return false; E.forEach((e, k) => { e.value = v[k]; e.dataset.copy = v[k]; e.classList.add('fromph'); e.dispatchEvent(new Event('input')); }); return true;
+}
+function uncopy(it) { // the photos changed: what was copied from them goes, unless the student corrected it; a read that still runs does not count any more
+  it.turn = (it.turn || 0) + 1;
+  it.steps.forEach((s, i) => { const all = s.type === 'choice' ? $$(`input[name=s${i}]`) : boxes(i), E = s.type === 'choice' ? all.filter(e => e.checked) : all;
+    if (E.length && E.every(e => e.dataset.copy !== undefined && e.value === e.dataset.copy)) E.forEach(e => { if (e.type === 'radio') e.checked = false; else { e.value = ''; e.dispatchEvent(new Event('input')); } });
+    all.forEach(e => { delete e.dataset.copy; e.classList.remove('fromph'); }); });
+}
+async function fillFromPhoto(it, SS, qn) {
+  if (!canRead() || cur !== it) return; if (!emptySteps(it).length) return reading(it, 'typed'); const turn = it.turn = (it.turn || 0) + 1; reading(it, 'busy'); let r = null;
+  const ph = (await FusionHub.idb.get(phKey(SS.sid, qn)).catch(() => null)) || []; if (!ph.length) return reading(it, 'typed');
+  try { r = await readWork({ photos: ph, question: plain(it.html), parts: it.steps.map(s => ({ label: plain(s.label), shape: shapeOf(s) })) }); } catch (e) { r = null; }
+  if (cur !== it || it.turn !== turn || S !== SS) return; let n = 0; for (const i of emptySteps(it)) if (r && putStep(it.steps[i], i, r[i])) n++;
+  reading(it, n ? 'filled' : emptySteps(it).length ? 'none' : 'typed', n);
+}
+function mayGo(raws) { // something is empty: wait for the photo once, and never let a photo without answers go by in silence
+  if (!raws.some(emptyRaw)) return true; const rd = cur.rd, ph = !!(S.phq && S.phq.has(S.items.length + 1));
+  if (rd && rd.state === 'busy' && !rd.asked) { rd.asked = true; $('#rdn').innerHTML = '<b>One moment, Fusion is still reading your photo.</b> Your answers appear in the boxes in a few seconds.'; return false; }
+  return confirm(ph ? 'Some boxes are empty. Only what is in the boxes is marked, not the photo. Submit anyway?' : 'Some answers are empty. Submit anyway?');
+}
 function submit() {
   const raws = cur.steps.map((s, i) => readRaw(s, i));
-  if (raws.some(r => r === '' || /\?/.test(r)) && !confirm('Some answers are empty. Submit anyway?')) return;
-  S.answer(cur, raws, Math.round((Date.now() - t0) / 1000)); persist();
+  if (!mayGo(raws)) return;
+  const st0 = store.get(), ahead = front(st0, S.sid); if (ahead && ahead.sid === S.sid && ahead.answers.length > S.items.length) { alert('You went on with this at another device. Fusion goes on from there.'); save(h => { front(h, S.sid); }); return start(ahead.go, true); }
+  const secs = Math.round((Date.now() - t0) / 1000); S.answer(cur, raws, secs); persist();
+  save(h => { const q = front(h, S.sid); if (q && q.answers.length === S.items.length - 1) { q.answers.push({ fam: cur.fam, raws, secs, ph: S.phq && S.phq.has(S.items.length) ? 1 : 0 }); q.secs = (Date.now() - S.t00) / 1000; } });
+  sendWork(cur, S.items.length);
   if (S.feedback === 'each') return feedback(cur);
   nextQ();
+}
+async function sendWork(it, n, sid = S.sid, go = S.go) { // her photo of this question, with the question and the exact marks, for a comment on her working
+  if (!FusionHub.key()) return; await pend[n]; const ph = (await FusionHub.idb.get(phKey(sid, n)).catch(() => null)) || []; if (!ph.length) return;
+  const ctx = `Question: ${plain(it.html)}\n` + it.steps.map((s, i) => `(${'abcd'[i]}) ${plain(s.label)}\n  her answer: ${it.raws[i] || '(blank)'}  ->  ${it.results[i] ? 'right' : 'not right'}; the right answer: ${plain(rightHtml(s))}`).join('\n') + `\nWorked solution: ${plain(it.sol)}`;
+  FusionHub.answer({ sid, mock: go, q: n, text: it.raws.join(' | '), photos: ph, sig: FusionHub.sig(ph), ts: FusionHub.now(), context: ctx, exact: { right: it.results.filter(Boolean).length, of: it.results.length } });
+}
+/* a photo that only this device has, of a question that was submitted on another one: the marker gets it from here */
+async function lateWork(items, sid, go) {
+  if (!FusionHub.key()) return; const mine = []; for (let k = 1; k <= items.length; k++) if (((await FusionHub.idb.get(phKey(sid, k)).catch(() => null)) || []).length) mine.push(k); if (!mine.length) return;
+  const out = await FusionHub.waiting(sid).catch(() => mine), r = await FusionHub.marks(sid); if (r) for (const k of mine) if (!out.includes(k) && !(r.marks[k] || {}).photos) await sendWork(items[k - 1], k, sid, go);
+}
+const lateOf = r => { if (r && canLook(r)) lateWork(r.items.map((_, n) => itemOf(r, n)), sidOf(r), r.kind).catch(console.error); };
+const rightHtml = s => { let x = null; try { x = F.answerHtml(s); } catch (e) {} return x == null ? escapeHtml(s.answerKey || '') : x; };
+/* a finished mock or round from her saved sessions, to look at it again (comments on her working can come later) */
+function itemOf(r, n) {
+  const it = r.items[n], mk = NAMES.indexOf(r.kind) >= 0 ? MOCKS[NAMES.indexOf(r.kind)][n] : null, m = mk && mk.fam === it.fam ? mk : null;
+  return { fam: it.fam, topic: it.topic, html: it.html || (m ? m.html : ''), sol: it.sol || (m ? m.sol : ''), raws: it.steps.map(s => s.answer || ''), results: it.steps.map(s => !!s.right),
+    steps: it.steps.map((s, k) => ({ ...(specOf(r, n, k) || {}), answerKey: s.answerKey, label: (it.labels || [])[k] || (m && m.steps[k] ? m.steps[k].label : '') })) };
+}
+const canLook = r => r.items && r.items.length && itemOf(r, 0).html, sidOf = r => r.sid || `${r.anon || anonId()}-${r.kind}-${String(r.finished).slice(0, 19)}`.replace(/[^A-Za-z0-9_-]/g, '-');
+function look(r) {
+  clearInterval(tick); atHome = playing = false; pend = {}; PHOTOS = []; const items = r.items.map((_, n) => itemOf(r, n)), right = items.reduce((s, i) => s + i.results.filter(Boolean).length, 0), all = items.reduce((s, i) => s + i.results.length, 0);
+  $('#app').innerHTML = `<div class="card"><h2>${r.kind === 'live' ? 'Fusion live' : 'Mock ' + r.kind}, ${r.finished.slice(0, 10)}</h2><div>${right}/${all} steps right.${r.grade ? ` Estimated grade then: about ${g1(r.grade)}.` : ''}</div>${FusionHub.key() ? '<div class="mut small">You can still add a photo of your working under a question: Fusion tells you where it goes wrong.</div>' : ''}<div class="row noprint"><button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div></div>` + items.map((it, k) => review(it, k + 1)).join('');
+  $('#again').onclick = home; workUnder(items, sidOf(r), r.kind, new Set(r.photoQs || [])); window.scrollTo(0, 0);
+}
+/* under every answer of a finished mock or round: her photos, Fusion's comment on her working, and a button to add a photo */
+function workUnder(items, sid, go, withPh) {
+  const root = $('#app').firstElementChild, here = () => document.body.contains(root), n = items.length, sentAt = {}; let tries = 0, on = false;
+  const own = async k => (await FusionHub.idb.get(phKey(sid, k)).catch(() => null)) || [], img = p => `<img src="${p}" alt="Your photo">`;
+  const paint = async k => { const a = await own(k), d = $(`[data-ph="${k}"]`); if (d && here() && a.length) d.innerHTML = a.map(img).join(''); return a; };
+  const notes = async () => {
+    if (!here() || on) return; on = true; tries++; const r = await FusionHub.marks(sid); let open = !r;
+    if (r && here()) for (let k = 1; k <= n; k++) { const m = r.marks[k], d = $(`[data-wn="${k}"]`), pd = $(`[data-ph="${k}"]`), ready = m && m.state === 'final' && m.ts >= (sentAt[k] || 0); if (!d) continue;
+      if (ready && m.note) d.innerHTML = `<b>Fusion read your working:</b> ${escapeHtml(m.note)}`; else if (!ready && (withPh.has(k) || (m && m.photos))) { open = true; d.innerHTML = '<span class="mut small">Fusion is reading your working. If your tutor\'s computer is off, the comment comes later: you find it here again.</span>'; }
+      if (m && m.photos && pd && !pd.innerHTML) { let x = ''; for (let i = 1; i <= m.photos; i++) { const u = await FusionHub.photo(sid, k, i); if (u) x += img(u); } if (!pd.innerHTML) pd.innerHTML = x; } }
+    on = false; if (open && here()) setTimeout(notes, tries < 45 ? 4000 : 30000); };
+  (async () => { await Promise.all(Object.values(pend)); for (let k = 1; k <= n; k++) (await paint(k)).forEach((p, j) => PHOTOS.push({ name: `question-${k}-${j + 1}.jpg`, data: p })); if ($('#thumbs') && here()) $('#thumbs').dispatchEvent(new Event('photos')); if (FusionHub.key()) notes(); })();
+  if (FusionHub.key()) $$('[data-ap]').forEach(d => { const k = +d.dataset.ap; d.innerHTML = '<label class="phbtn small">📷 Add a photo of your working<input type="file" accept="image/*" multiple style="display:none"></label>';
+    d.querySelector('input').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; let a = await own(k); { const m = ((await FusionHub.marks(sid)) || { marks: {} }).marks[k], b = []; if (m && m.photos > a.length) { for (let i = 1; i <= m.photos; i++) { const u = await FusionHub.photo(sid, k, i); if (u) b.push(u); } if (b.length > a.length) a = b; } } // more were added on her other device
+      if (a.length >= 3) return alert('There are 3 photos under this question already.'); const had = a.length; for (const f of fs.slice(0, 3 - had)) { try { a.push(await FusionHub.shrink(f)); } catch (x) { alert('This file is not a photo Fusion can read. Try a JPG or PNG.'); } } if (a.length === had) return;
+      try { await FusionHub.idb.put(phKey(sid, k), a); } catch (x) { return alert('The photo could not be kept on this device. Try again.'); } withPh.add(k); sentAt[k] = FusionHub.now(); await sendWork(items[k - 1], k, sid, go); await paint(k); tries = 0; notes(); }; });
 }
 function review(it, k) {
   return `<div class="card"><div class="mut small">Question ${k} · ${F.TOPICS[it.topic]} · ${it.results.filter(Boolean).length}/${it.results.length} right</div>
     <div class="qtext">${it.html}</div>
     ${it.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>
       <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;<span class="mut small">you: ${escapeHtml(it.raws[i] || '(blank)')}</span>
-      ${it.results[i] ? '' : `<div>Answer: ${F.answerHtml(s)}</div>`}</div></div>`).join('')}
-    <div class="sol"><b>Worked solution.</b> ${it.sol}</div></div>`;
+      ${it.results[i] ? '' : `<div>Answer: ${rightHtml(s)}</div>`}</div></div>`).join('')}
+    <div class="sol"><b>Worked solution.</b> ${it.sol}</div><div class="wnote" data-wn="${k}"></div><div class="thq" data-ph="${k}"></div><div class="noprint" data-ap="${k}"></div></div>`;
 }
 function feedback(it) {
   const last = S.items.length >= S.n;
@@ -878,20 +1243,21 @@ function feedback(it) {
 /* ---------- results ---------- */
 function finish() {
   clearInterval(tick);
-  if (!S.items.length) return home();
+  if (!S.items.length) { save(throwAway); return home(); } playing = false;
   const sum = S.summary(), h0 = store.get(), right = S.items.reduce((s, it) => s + it.results.filter(Boolean).length, 0), steps = S.items.reduce((s, it) => s + it.results.length, 0);
   const record = { app: 'fusion-linalg', version: F.VERSION, anon: anonId(), consent: h0.consent ?? null, kind: S.go, through: S.through,
     started: startedAt, finished: new Date().toISOString(), profile: S.profile(), grade: sum.mid, lo: sum.lo, hi: sum.hi, pass: sum.pass,
     items: S.items.map(it => ({ fam: it.fam, topic: it.topic, secs: it.secs, feel: it.feel || null, thetaAtSelect: +it.thetaAtSelect.toFixed(3),
       html: it.html, labels: it.steps.map(s => s.label), sol: it.sol,
       steps: it.steps.map((s, i) => ({ key: s.key, type: s.type, b: +s.b.toFixed(3), c: s.c, right: it.results[i], answer: it.raws[i], answerKey: F.keyOf(s), spec: { G: s.G, A: s.A, dim: s.dim, lam: s.lam, ans: s.ans } })) })) };
-  save(h => { h.sessions = (h.sessions || []).concat([record]); if (S.go !== 'live') { h.mocks = h.mocks || {}; h.mocks[S.go] = { date: record.finished, right, steps }; } });
+  record.sid = S.sid; const ip0 = (front(h0, S.sid) || { answers: [] }).answers, withPh = new Set([...ip0.map((a, i) => (a.ph ? i + 1 : 0)).filter(Boolean), ...(S.phq || [])]); record.photoQs = [...withPh];
+  save(h => { if (front(h, S.sid)) delete h.inprog; front(h); h.sessions = FusionMerge.put(h.sessions || [], record); if (S.go !== 'live') { h.mocks = h.mocks || {}; h.mocks[S.go] = { date: record.finished, right, steps }; } });
   const rows = Object.entries(sum.topics).filter(([, T]) => T.n).sort((a, b) => a[1].mastery - b[1].mastery);
   const weak = rows.filter(([, T]) => T.mastery < 0.6).slice(0, 3);
   const famsSeen = [...new Set(S.items.map(it => it.fam))].map(id => F.BANK.find(f => f.id === id));
   const learned = famsSeen.map(f => { const ks = Object.keys(S.shadow).filter(k => k.startsWith(f.id + ':')), m = a => ks.reduce((s, k) => s + S.shadow[k][a], 0) / ks.length;
     const d = m('mu') - m('mu0'); return `<tr><td>${f.name}</td><td>${ks.reduce((s, k) => s + S.shadow[k].n, 0)}</td><td>${d > 0.3 ? 'harder than rated' : d < -0.3 ? 'easier than rated' : 'about as rated'} (${(d >= 0 ? '+' : '') + d.toFixed(2)})</td></tr>`; }).join('');
-  const photoCard = S.go === 'live' ? '' : `<div class="card noprint"><h2>Last step: send mock ${S.go} to ${TUTOR}</h2>
+  const photoCard = FusionHub.key() ? `<div class="card noprint"><b>Saved in your Fusion account.</b> You do not have to send anything: ${TUTOR} sees it too. Made it on paper? Add a photo of your working under a question below, and Fusion tells you where it goes wrong.</div>` : S.go === 'live' ? '' : `<div class="card noprint"><h2>Last step: send mock ${S.go} to ${TUTOR}</h2>
     <div>Add photos of your written work (all pages, question numbers on the paper). Your typed answers are already graded below; with the photos ${TUTOR} also grades how you got there.</div>
     <div class="row"><label class="ghost" style="border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:8px 14px;cursor:pointer">Add photos<input type="file" id="ph" accept="image/*" multiple style="display:none"></label><span class="mut small" id="phn">no photos yet</span></div>
     <div class="thumbs" id="thumbs"></div>
@@ -902,7 +1268,7 @@ function finish() {
     <table class="tp" style="margin-top:10px"><tr><th>Topic</th><th>This session</th><th>Typical step right</th><th></th></tr>
     ${rows.map(([t, T]) => `<tr><td>${F.TOPICS[t]}</td><td>${T.ok}/${T.n}</td><td style="width:30%"><div class="meter"><i style="width:${pct(T.mastery)}"></i></div></td><td class="lvl">${pct(T.mastery)} · ${level(T.mastery)}</td></tr>`).join('')}</table>
     <p><b>Study next:</b> ${weak.length ? weak.map(([t]) => `${F.TOPICS[t]} (${TOPIC_LESSON[t]})`).join('; ') : 'nothing urgent: keep going with Fusion live'}.</p>
-    <div class="row noprint">${S.go === 'live' ? `<button id="more">Another live round</button><button class="ghost" id="exp">Send to ${TUTOR}</button>` : ''}<button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div>
+    <div class="row noprint">${S.go === 'live' ? `<button id="more">Another live round</button>${FusionHub.key() ? '' : `<button class="ghost" id="exp">Send to ${TUTOR}</button>`}` : ''}<button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div>
     <details class="small mut noprint" style="margin-top:10px"><summary>What Fusion learned about the questions (for ${TUTOR})</summary>
       <p>Per question type: how many steps answered so far and how hard it turned out compared with my rating. From one student this still mixes up how hard a question is with how strong she is in that topic, so it is recorded but not yet used to measure her; pooled over many students it becomes the calibration.</p>
       <table class="tp"><tr><th>Question type</th><th>Steps answered</th><th>Difficulty</th></tr>${learned}</table></details></div>
@@ -913,6 +1279,7 @@ function finish() {
   if ($('#more')) $('#more').onclick = () => start('live');
   const showThumbs = () => { $('#thumbs').innerHTML = PHOTOS.map(p => `<img src="${p.data}">`).join(''); $('#phn').textContent = `${PHOTOS.length} photo${PHOTOS.length === 1 ? '' : 's'}`; };
   if ($('#ph')) $('#ph').onchange = e => addPhotos(e.target.files, showThumbs);
+  if ($('#thumbs')) $('#thumbs').addEventListener('photos', showThumbs); workUnder(S.items, S.sid, S.go, withPh);
   window.scrollTo(0, 0);
 }
 
@@ -932,6 +1299,11 @@ function printMock(k, withKey) {
 }
 
 const qs = new URLSearchParams(location.search);
+FusionHub.start({ get: () => store.get(), set: v => store.set(v) || full(), changed: () => { // her account brought something new
+  if (atHome) return home(); if (!playing) return; const h = store.get(), q = front(h, S.sid);
+  if (q) { if (q.answers.length > S.items.length) { save(x => { front(x, S.sid); }); start(q.go, true); } return; } // further on another device: go on from there
+  const r = (h.sessions || []).find(x => x.sid === S.sid); if (r || (h.gone || []).includes(S.sid)) { home(); lateOf(r); } } });
+if (FusionHub.key()) setTimeout(() => (store.get().sessions || []).filter(r => Date.now() - Date.parse(r.finished) < 3 * 864e5).slice(-3).forEach(lateOf), 5000);
 if (qs.get('print')) printMock(String(qs.get('print')).toUpperCase(), qs.get('key') !== '0'); else home();
 </script>
 </body>
