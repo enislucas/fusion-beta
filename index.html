@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fusion · Linear Algebra</title>
 <style>
-:root{--ink:#1d2433;--mut:#5d6677;--line:#e0e4ea;--bg:#f5f6f8;--card:#fff;--acc:#3454d1;--ok:#1d8a4a;--bad:#c0392b;--warn:#fbeaea;--good:#e4f3ea}
+:root{--ink:#24221f;--mut:#6b655c;--line:#e8e2d8;--bg:#ece7de;--card:#fbf9f5;--acc:#8b6b4a;--ok:#4d7c5a;--bad:#b4573f;--warn:#f2e8e0;--good:#e2eadb;--edge:#dcd5c9}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.55 system-ui,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
 main{max-width:880px;margin:0 auto;padding:20px 16px 90px}
@@ -21,34 +21,83 @@ button.ghost{background:#fff;color:var(--acc)} button:disabled{opacity:.45;curso
 .qtext{font-size:17px;margin:6px 0 4px}
 .step{border-top:1px dashed var(--line);padding:12px 0 4px}
 .step .q{margin-bottom:6px}
-input.t{font:inherit;padding:6px 9px;border:1px solid #b7bfcc;border-radius:6px;width:min(100%,420px)}
-input.cell{width:62px;font:inherit;padding:4px 5px;border:1px solid #b7bfcc;border-radius:5px;margin:2px;text-align:center}
+input.t{font:inherit;padding:6px 9px;border:1px solid #dcd5c9;border-radius:6px;width:min(100%,420px)}
+input.cell{width:62px;font:inherit;padding:4px 5px;border:1px solid #dcd5c9;border-radius:5px;margin:2px;text-align:center}
 .grid{display:inline-block;border-left:1.6px solid var(--ink);border-right:1.6px solid var(--ink);border-radius:6px;padding:2px 4px;vertical-align:middle}
 .choice label{margin-right:16px;cursor:pointer}
 .hint{font-size:12.5px;color:var(--mut);margin-top:2px}
 .ok{color:var(--ok);font-weight:600} .bad{color:var(--bad);font-weight:600}
 .band{position:relative;height:30px;border-radius:6px;background:linear-gradient(90deg,var(--warn) 0 50%,var(--good) 50% 100%);margin:8px 0 2px}
-.band .rng{position:absolute;top:7px;height:16px;background:rgba(52,84,209,.35);border-radius:8px;transition:all .45s ease}
+.band .rng{position:absolute;top:7px;height:16px;background:rgba(139,107,74,.36);border-radius:8px;transition:all .45s ease}
 .band .mid{position:absolute;top:3px;width:3px;height:24px;background:var(--acc);border-radius:2px;transition:left .45s ease}
-.band .pass{position:absolute;left:50%;top:0;bottom:0;border-left:1.5px dashed #888}
+.band .pass{position:absolute;left:50%;top:0;bottom:0;border-left:1.5px dashed #a39b8f}
 .ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
 .sticky{position:sticky;top:0;z-index:5}
 table.tp{border-collapse:collapse;width:100%} table.tp td,table.tp th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
-.meter{height:8px;background:#edf0f4;border-radius:4px;overflow:hidden;min-width:90px}.meter i{display:block;height:100%;background:var(--acc)}
-.sol{background:#f7f8fb;border-radius:8px;padding:10px 12px;margin-top:8px}
+.meter{height:8px;background:#e6dfd4;border-radius:4px;overflow:hidden;min-width:90px}.meter i{display:block;height:100%;background:var(--acc)}
+.sol{background:#f4f0e9;border-radius:8px;padding:10px 12px;margin-top:8px}
 details summary{cursor:pointer;color:var(--acc)}
-.consent{background:#f7f8fb;border-radius:10px;padding:12px 14px}
+.consent{background:#f4f0e9;border-radius:10px;padding:12px 14px}
 .timer{font-variant-numeric:tabular-nums}
-.sendbox{background:#eef2ff;border-radius:10px;padding:10px 14px;margin-top:10px}
-.readas{margin-top:6px}.readas .mat{vertical-align:middle;margin:0 2px}.notice{background:#ecfdf3;border-color:#a6e3bd}
+.sendbox{background:#f2ebe1;border-radius:10px;padding:10px 14px;margin-top:10px}
+.readas{margin-top:6px}.readas .mat{vertical-align:middle;margin:0 2px}.notice{background:#eef1e7;border-color:transparent}
 .thumbs img{height:84px;margin:6px 6px 0 0;border-radius:6px;border:1px solid var(--line)}
-.hubchip{position:fixed;top:8px;right:10px;font-size:12px;padding:3px 10px;border-radius:12px;background:#e7f4ec;color:#1d5c36;z-index:50}.hubchip.off{background:#f1f1f1;color:#666}
-.fromph{background:#f3f6ff;border-color:var(--acc)!important}.phbtn{border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}.thq{display:flex;gap:10px;flex-wrap:wrap}.thq .th{position:relative}.thq img{height:72px;border-radius:6px;border:1px solid var(--line);display:block}.thq .x{position:absolute;top:-8px;right:-8px;padding:0 7px;border-radius:50%;font-size:13px;line-height:20px}
-.wnote{margin-top:8px;background:#f3f6ff;border-left:3px solid var(--acc);padding:6px 10px;border-radius:4px}.wnote:empty{display:none}
+.hubchip{position:fixed;top:8px;right:10px;font-size:12px;padding:3px 10px;border-radius:12px;background:#e9eee3;color:#3f6b4b;z-index:50}.hubchip.off{background:#ece7de;color:#6b655c}
+.fromph{background:#f5eee4;border-color:var(--acc)!important}.phbtn{border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}.thq{display:flex;gap:10px;flex-wrap:wrap}.thq .th{position:relative}.thq img{height:72px;border-radius:6px;border:1px solid var(--line);display:block}.thq .x{position:absolute;top:-8px;right:-8px;padding:0 7px;border-radius:50%;font-size:13px;line-height:20px}
+.wnote{margin-top:8px;background:#f5eee4;border-left:3px solid var(--acc);padding:6px 10px;border-radius:4px}.wnote:empty{display:none}
 @media print{.hubchip{display:none}}
 a{color:var(--acc)}
 .done{color:var(--ok);font-weight:600}.feel button{margin-right:8px;padding:5px 14px}.lvl{font-size:13px;color:var(--mut)}
 @media print{body{background:#fff}.noprint{display:none}.card{border:none;padding:0 0 10px}.pb{page-break-before:always}.space{height:120px}}
+@media screen{
+body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--ink)}
+main{padding-top:48px}
+h1{font-size:36px;font-weight:650;letter-spacing:-.028em;line-height:1.12;margin:0 0 8px}h1 .mut{font-weight:400!important}
+h2{font-size:20px;font-weight:600;letter-spacing:-.015em;line-height:1.3;margin:0 0 10px}h3{font-weight:600;letter-spacing:-.01em}
+.lead{font-size:17px;color:var(--mut);margin:0 0 26px;max-width:640px}
+.card{background:var(--card);border:0;border-radius:22px;padding:26px 28px;margin:16px 0;box-shadow:0 1px 2px rgba(60,45,30,.05),0 14px 34px -20px rgba(60,45,30,.28)}
+.card.sticky{background:rgba(251,249,245,.9);-webkit-backdrop-filter:saturate(1.3) blur(16px);backdrop-filter:saturate(1.3) blur(16px);padding:16px 24px}
+.small{font-size:14px}.mut{color:var(--mut)}
+button,.btn{font-weight:500;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:999px;padding:10px 22px;transition:background .18s,border-color .18s,opacity .18s}
+button:hover:not(:disabled),.btn:hover{background:#000;border-color:#000}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink);border-color:rgba(36,34,31,.17)}
+button.ghost:hover:not(:disabled),.btn.ghost:hover{background:rgba(36,34,31,.05);border-color:rgba(36,34,31,.25)}
+.row{gap:12px;margin-top:18px}
+.row.sub{margin-top:8px;gap:2px}.row.sub button.ghost,.row.sub .btn.ghost{border-color:transparent;color:var(--mut);padding:8px 14px}.row.sub button.ghost:hover{color:var(--ink)}
+input.t,input.cell,select,.ansbox,textarea{background:#fff;border:1px solid var(--edge);border-radius:12px;color:var(--ink)}input.t{padding:9px 12px}input.cell{border-radius:10px;padding:6px 5px}.ansbox{border-radius:16px;padding:14px 16px}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(139,107,74,.16)}
+::placeholder{color:#aaa397}
+.step{border-top:1px solid var(--line);padding:16px 0 6px}
+.hint{font-size:13.5px;margin-top:4px}
+.band{height:26px;border-radius:13px}.band .rng{top:6px;height:14px;border-radius:7px}.band .mid{top:2px;height:22px;background:var(--ink)}
+.ticks{font-size:12px;color:var(--mut)}
+.meter{height:6px;border-radius:99px;background:#e6dfd4}.meter i{border-radius:99px}
+table.tp th{font-weight:500;color:var(--mut);font-size:13.5px}table.tp td,table.tp th{border-bottom:1px solid var(--line);padding:9px 8px}table.tp tr:last-child td{border-bottom:0}
+.sol{background:#f4f0e9;border-radius:16px;padding:14px 18px}
+.sendbox{border-radius:16px;padding:14px 18px}
+.consent{border-radius:16px}
+.notice{background:#eef1e7}
+.note{border-radius:14px;padding:12px 16px}
+.slip{border-left:2px solid var(--acc);padding-left:14px}
+.wnote{background:#f5eee4;border-left:0;border-radius:14px;padding:12px 16px}
+.phbtn{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(36,34,31,.17);color:var(--ink);background:transparent;border-radius:999px;padding:8px 18px;font-size:15px;font-weight:500}
+.phbtn:hover{background:rgba(36,34,31,.05)}.phbtn svg,.btn svg{flex:none}label.btn{display:inline-flex;align-items:center;gap:8px}
+.thq img,.thumbs img{border-radius:12px;border:0;box-shadow:0 1px 3px rgba(60,45,30,.18)}
+.hubchip{top:14px;right:16px;padding:6px 14px;border-radius:999px;background:rgba(251,249,245,.85);color:var(--ok);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 1px 3px rgba(60,45,30,.12);font-size:12.5px;font-weight:500}.hubchip.off{background:rgba(251,249,245,.85);color:var(--mut)}
+details summary{color:var(--ink);font-weight:500}
+details.foot{margin-top:6px;font-size:14px}details.foot summary{color:var(--mut);font-weight:400;padding:4px 0}details.foot[open]{background:var(--card);border-radius:18px;padding:12px 18px}
+.done{font-weight:500;font-size:15px;margin-left:6px}
+.lvl{font-size:13.5px}
+.opt{border:1px solid var(--edge);border-radius:14px;padding:12px 14px}.opt b.k{border-width:1px}
+.opt.sel{background:#f6efe5}
+.nums button{border-radius:10px;font-weight:500}.letters button{border-radius:8px}
+.study .tag{background:#f2ebe1}
+dialog{border-radius:22px;background:var(--card)}
+.big{font-size:60px;font-weight:650;letter-spacing:-.035em;line-height:1;margin:4px 0 10px}
+.eyebrow{font-size:14px;color:var(--mut);margin-bottom:6px}
+.feel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.feel .lbl{margin-right:6px}
+input[type=radio],input[type=checkbox]{accent-color:var(--ink)}
+}
 </style>
 </head>
 <body>
@@ -913,7 +962,7 @@ const F = window.Fusion, LOOKAHEAD = 0; // 1 when grading goes through an AI: th
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const KEY = 'fusion.linalg.v2';
 /* a full device: go on from memory (the account gets it all), and say so once */
-let ram = null; const full = () => { if (document.querySelector('.fullnote')) return; const d = document.createElement('div'); d.className = 'fullnote'; d.style.cssText = 'position:fixed;left:10px;right:10px;bottom:10px;z-index:60;background:#fff4e0;border:1px solid #e0a030;border-radius:10px;padding:10px 14px;font-size:14px'; d.innerHTML = `<b>The storage of this browser is full.</b> ${FusionHub.key() ? 'Your work is still saved in your Fusion account. Keep this page open until it says "Saved".' : 'Make some space, or your last answers are gone when you close this page.'} <button class="ghost" style="padding:2px 10px">OK</button>`; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); };
+let ram = null; const full = () => { if (document.querySelector('.fullnote')) return; const d = document.createElement('div'); d.className = 'fullnote'; d.style.cssText = 'position:fixed;left:10px;right:10px;bottom:10px;z-index:60;background:#f6ecdc;border:1px solid #d9bf98;border-radius:10px;padding:10px 14px;font-size:14px'; d.innerHTML = `<b>The storage of this browser is full.</b> ${FusionHub.key() ? 'Your work is still saved in your Fusion account. Keep this page open until it says "Saved".' : 'Make some space, or your last answers are gone when you close this page.'} <button class="ghost" style="padding:2px 10px">OK</button>`; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); };
 const store = { get() { if (ram) return JSON.parse(ram); try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }, set(v) { const t = JSON.stringify(v); try { localStorage.setItem(KEY, t); ram = null; return true; } catch (e) { ram = t; return false; } } };
 const save = fn => { const h = store.get(); fn(h); h.saved = FusionHub.now(); if (!store.set(h)) full(); FusionHub.later(); };
 const chip = document.createElement('div'); chip.className = 'hubchip'; chip.hidden = true; document.body.append(chip);
@@ -927,6 +976,8 @@ const BANK_CAL = () => F.loadCalib(window.FUSION_CALIB || null); // pooled calib
 const MOCKS = F.fixedMocks(F.MOCK_THROUGH), NAMES = ['A', 'B'];
 const TUTOR = 'your tutor';
 let PHOTOS = [];
+const HINT = { set: 'any order', eigvec: 'any nonzero multiple counts', parallel: 'any nonzero multiple counts' };
+const CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const TOPIC_LESSON = { SYS: 'lesson 1', MAP: 'lessons 2 and 3', MAT: 'lessons 3 and 4', DET: 'lesson 4', SUB: 'lessons 5 and 6', EIG: 'lesson 7', ORT: 'lesson 8', TF: 'all lessons' };
 let S = null, cur = null, t0 = 0, startedAt = null, tick = null;
 const g1 = x => (Math.round(x * 10) / 10).toFixed(1), pct = x => Math.round(100 * x) + '%';
@@ -971,8 +1022,8 @@ function whereCard(h) {
   const pr = h.profile; if (!pr || !pr.topic) return '';
   const cal = BANK_CAL(), fams = F.BANK;
   const rows = Object.keys(F.TOPICS).filter(t => pr.topic[t]).map(t => [t, (F.gradeOf(pr.topic[t].mean, cal, fams.filter(f => f.topic === t)) - 1) / 9]);
-  return `<div class="card"><h2>Where you are now</h2><div class="mut small">Your chance of getting a typical step right, per topic. It updates after every answer.</div>
-    <table class="tp">${rows.map(([t, m]) => `<tr><td>${F.TOPICS[t]}</td><td style="width:38%"><div class="meter"><i style="width:${pct(m)}"></i></div></td><td>${pct(m)}</td><td class="lvl">${level(m)}</td></tr>`).join('')}</table></div>`;
+  return `<div class="card"><h2>Where you are now</h2>
+    <table class="tp"><tr><th>Topic</th><th colspan="3">Chance to get a step right</th></tr>${rows.map(([t, m]) => `<tr><td>${F.TOPICS[t]}</td><td style="width:38%"><div class="meter"><i style="width:${pct(m)}"></i></div></td><td>${pct(m)}</td><td class="lvl">${level(m)}</td></tr>`).join('')}</table></div>`;
 }
 /* ---------- re-check: today's checker on the answers already given ----------
    A step that was marked wrong and is right by the improved checker (vectors written as columns) now counts as right,
@@ -1022,31 +1073,29 @@ function home() {
   try { recheck(); } catch (e) { console.error('recheck', e); }
   const h = store.get(), done = h.mocks || {}, L = through(), consent = h.consent ?? null, ip = front(h);
   const mockCard = (k, i) => { const d = done[k];
-    return `<div class="card"><div class="mut small">Step ${i + 1} · diagnostic</div><h2>Mock exam ${k} ${d ? '<span class="done">✓ done</span>' : ''}</h2>
-      <div>${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH} (only what we covered), in course order, like a real paper. Answers and worked solutions at the end. No calculator.</div>
-      ${d ? `<div class="mut small">Done ${d.date.slice(0, 10)}: ${d.right}/${d.steps} steps right. ${(h.sessions || []).some(r => r.kind === k && canLook(r)) ? `<a href="#" data-look="${k}">Look at it again</a>` : ''}</div>` : ''}
-      <div class="row"><button ${i === 1 && !done.A ? 'class="ghost"' : ''} data-go="${k}">${d ? 'Do it again' : 'Start mock ' + k}</button><span class="mut small">about 60 to 90 minutes · same paper as the PDF</span></div></div>`; };
+    return `<div class="card"><h2>Mock exam ${k}${d ? '<span class="done">✓ done</span>' : ''}</h2>
+      <div>${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH}, like a real paper. No calculator, about 90 minutes.</div>
+      ${d ? `<div class="mut" style="margin-top:6px">${d.right}/${d.steps} steps right on ${d.date.slice(0, 10)}. ${(h.sessions || []).some(r => r.kind === k && canLook(r)) ? `<a href="#" data-look="${k}">Look at it again</a>` : ''}</div>` : ''}
+      <div class="row"><button ${i === 1 && !done.A ? 'class="ghost"' : ''} data-go="${k}">${d ? 'Do it again' : 'Start mock ' + k}</button></div></div>`; };
   const ready = done.A && done.B;
-  $('#app').innerHTML = `<h1>Fusion <span class="mut" style="font-weight:400">· Linear Algebra</span></h1>
-  <div class="mut">Beta. First the two diagnostic mocks, to see where you are. Then Fusion live opens: it adapts to you, question by question, as often as you like.</div>
+  $('#app').innerHTML = `<h1>Fusion <span class="mut">· Linear Algebra</span></h1>
+  <div class="lead">Two mocks show where you are. Then Fusion live adapts to you, question by question.</div>
   ${ip ? `<div class="card notice"><h2 style="margin-top:0">Unfinished: ${ip.go === 'live' ? 'a Fusion live round' : 'mock ' + ip.go}</h2><div>${ip.answers.length} question${ip.answers.length === 1 ? '' : 's'} answered, started ${ip.started.slice(0, 10)}. It was kept for you${FusionHub.key() ? ', on every device with your link' : ''}: go on where you stopped.</div><div class="row"><button id="resume">Go on</button><button class="ghost" id="drop">Throw it away</button></div></div>` : ''}
   ${(h.parked || []).map(q => `<div class="card notice"><h2 style="margin-top:0">Also unfinished: ${q.go === 'live' ? 'a Fusion live round' : 'mock ' + q.go}</h2><div>${q.answers.length} question${q.answers.length === 1 ? '' : 's'} answered, started ${q.started.slice(0, 10)}.</div><div class="row"><button class="ghost" data-park="${q.sid}">Go on with this one</button></div></div>`).join('')}
   ${whereCard(h)}
-  <div class="card"><b>How to do the mocks.</b> Work on paper (no calculator) and type your final answers here. ${FusionHub.key() ? 'Add a photo of your working under a question: Fusion reads it and tells you where it goes wrong. Everything is saved, you do not have to send anything.' : `Then add photos of your paper at the end: ${TUTOR} grades your written work too.`}
-    Prefer paper only? <a href="mocks.pdf" download>Download both mocks (one PDF, questions only)</a>.</div>
   ${mockCard('A', 0)}${mockCard('B', 1)}
-  <div class="card"><div class="mut small">Step 3 · live</div><h2>Fusion live</h2>
-    <div>Questions picked for you one at a time from lessons 1 to ${L}: more where you're weak, at a level where you get most right but not all. Feedback and the worked solution after each one. Stop whenever you want.</div>
-    <div class="row">${ready ? '<button data-go="live">Start Fusion live</button><span class="mut small">rounds of up to 12 questions, as many as you like</span>' : '<button disabled>Opens after mocks A and B</button>'}${(h.sessions || []).some(r => r.kind === 'live' && canLook(r)) ? '<a href="#" class="small" data-look="live">Look at your last round again</a>' : ''}</div></div>
-  ${(h.sessions || []).length && !FusionHub.key() ? `<div class="card"><b>Send everything to ${TUTOR}</b><div class="mut small">One file with all your mocks and rounds. Every mock in it is graded, and the feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
+  <div class="card"><h2>Fusion live</h2>
+    <div>Questions from lessons 1 to ${L}, picked one at a time where you can gain the most, with the worked solution after each. Rounds of 12, as many as you like.</div>
+    <div class="row">${ready ? '<button data-go="live">Start Fusion live</button>' : '<button disabled>Opens after mocks A and B</button>'}${(h.sessions || []).some(r => r.kind === 'live' && canLook(r)) ? '<a href="#" data-look="live">Look at your last round again</a>' : ''}</div></div>
+  ${(h.sessions || []).length && !FusionHub.key() ? `<div class="card"><h2>Send everything to ${TUTOR}</h2><div>One file with all your mocks and rounds. The feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
   ${consent === null ? `<div class="card consent"><b>Quick question</b>
     <div style="margin:4px 0 8px">Can I use your answers to train the AI behind Fusion? Anonymous: no name, nothing that leads back to you. Saying no changes nothing.</div>
     <label><input type="radio" name="c" value="yes"> Yes, go ahead</label>&nbsp;&nbsp;
     <label><input type="radio" name="c" value="no"> No thanks</label></div>` : ''}
-  <details class="small mut"><summary>How does it work?</summary>
-    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. It also keeps track of how hard each question type really is, so it gets sharper over time. ${FusionHub.key() ? 'Everything is saved on this device and in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
-    <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry.</p></details>
-  <details class="small mut"><summary>Settings (for ${TUTOR})</summary>
+  <details class="foot" style="margin-top:28px"><summary>How does Fusion work?</summary>
+    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. ${FusionHub.key() ? 'Everything is saved in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
+    <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry. Prefer paper? <a href="mocks.pdf" download>Both mocks as one PDF</a>.</p></details>
+  <details class="foot"><summary>Settings (for ${TUTOR})</summary>
     <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>lessons 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
     <p><button class="ghost" id="reset">Reset this device</button></p></details>`;
   if (h.notice) { const n = document.createElement('div'); n.className = 'card notice'; n.innerHTML = `${h.notice} <button class="ghost" id="nok">OK</button>`; $('#app').prepend(n); $('#nok').onclick = () => { save(x => { delete x.notice; }); home(); }; }
@@ -1083,8 +1132,8 @@ const persist = () => save(h => { h.profile = S.profile(); h.calibLearned = S.sh
 function band(title) {
   const g = S.ab.grade(S.cal, S.fams), pos = x => `${(Math.min(10, Math.max(1, x)) - 1) / 9 * 100}%`;
   return `<div class="card sticky noprint"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-    <div><b>${title || 'Expected grade'}</b> <span class="mut small">on lessons 1 to ${S.through} · likely ${g1(g.lo)} to ${g1(g.hi)} · chance to pass ${pct(g.pass)}</span></div>
-    <div class="mut small timer">${S.go === 'live' ? 'live' : 'mock ' + S.go} · ${S.items.length}/${S.n} · <span id="clock">${clock()}</span></div></div>
+    <div><b>${title || 'Expected grade'} ${g1(g.mid)}</b> <span class="mut">&nbsp;likely ${g1(g.lo)} to ${g1(g.hi)} · pass ${pct(g.pass)}</span></div>
+    <div class="mut timer">${S.go === 'live' ? 'live' : 'mock ' + S.go} · ${S.items.length}/${S.n} · <span id="clock">${clock()}</span></div></div>
     <div class="band"><div class="pass"></div><div class="rng" style="left:${pos(g.lo)};width:calc(${pos(g.hi)} - ${pos(g.lo)})"></div><div class="mid" style="left:${pos(g.mid)}"></div></div>
     <div class="ticks">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => `<span>${x}</span>`).join('')}</div></div>`;
 }
@@ -1093,7 +1142,7 @@ function band(title) {
 function inputFor(s, i) {
   const cells = (n, row) => Array.from({ length: n }, (_, j) => `<input class="cell" data-s="${i}" data-r="${row}" data-c="${j}" autocomplete="off">`).join('');
   switch (s.type) {
-    case 'num': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off">`;
+    case 'num': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="e.g. -3 or 5/2">`;
     case 'vec': case 'set': case 'eigvec': case 'parallel': return `(${cells(s.ans.length, 0)})`;
     case 'mat': return `<span class="grid">${s.ans.map((r, k) => `<div>${cells(r.length, k)}</div>`).join('')}</span>`;
     case 'basis': case 'spanbasis': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="1, 0, -2; 0, 1, 3"><div class="readas mut small" id="ra${i}"></div>`;
@@ -1104,7 +1153,7 @@ function readAs(v) {
   if (!v.trim()) return '';
   let V = []; try { V = F.parseMat(v); } catch (e) { V = []; }
   if (!V.length || !V.every(r => r.length && r.every(Number.isFinite))) return 'Fusion cannot read this yet: numbers, a comma between the entries of a vector, and ; between vectors.';
-  return `Fusion reads ${V.length} vector${V.length === 1 ? '' : 's'}: ` + V.map(r => F.mat(r.map(x => [x]))).join(' ') + (V.length > 1 && V.every(r => r.length === V[0].length) ? ' <span class="small">(typed them as columns instead? That counts too.)</span>' : '');
+  return `Fusion reads ${V.length} vector${V.length === 1 ? '' : 's'}: ` + V.map(r => F.mat(r.map(x => [x]))).join(' ');
 }
 function readRaw(s, i) {
   if (s.type === 'choice') { const c = $(`input[name=s${i}]:checked`); return c ? c.value : ''; }
@@ -1119,13 +1168,13 @@ function nextQ() {
   if (!cur) return finish();
   t0 = Date.now();
   $('#app').innerHTML = band() + `<div class="card">
-    <div class="mut small">Question ${S.items.length + 1} of ${S.n} · ${F.TOPICS[cur.topic]}</div>
+    <div class="eyebrow">Question ${S.items.length + 1} of ${S.n} · ${F.TOPICS[cur.topic]}</div>
     <div class="qtext">${cur.html}</div>
-    ${cur.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>${inputFor(s, i)}<div class="hint">${F.hintOf(s)}</div></div>`).join('')}
-    <div class="row" style="margin-top:12px"><label class="phbtn">📷 Add a photo of your working<input type="file" id="phq" accept="image/*" multiple style="display:none"></label><span class="mut small">optional${canRead() ? ': Fusion copies your answers from it into the empty boxes' : `: it goes to ${TUTOR} with the mock. Type your answers in the boxes too, only the boxes are marked`}</span></div><div class="thq" id="thq"></div><div id="rdn" class="small" role="status"></div>
-    <div class="row"><button id="sub">Submit</button>${S.go === 'live' && S.items.length ? '<button class="ghost" id="stop">Stop here</button>' : ''}<span class="mut small">Work it out on paper first.</span></div></div>`;
+    ${cur.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>${inputFor(s, i)}${HINT[s.type] ? `<div class="hint mut">${HINT[s.type]}</div>` : ''}</div>`).join('')}
+    <div class="row" style="margin-top:14px"><label class="phbtn">${CAM}Add picture<input type="file" id="phq" accept="image/*" multiple style="display:none"></label></div><div class="thq" id="thq"></div><div id="rdn" role="status"></div>
+    <div class="row"><button id="sub">Submit</button>${S.go === 'live' && S.items.length ? '<button class="ghost" id="stop">Stop here</button>' : ''}</div></div>`;
   const it0 = cur, S0 = S, qn = S.items.length + 1, thq = async () => { const a = (await FusionHub.idb.get(phKey(S.sid, qn)).catch(() => null)) || [], box = $('#thq'); if (!box) return; box.innerHTML = a.map((p, j) => `<div class="th"><img src="${p}" alt="Photo ${j + 1}"><button class="ghost x" data-x="${j}" aria-label="Remove this photo">×</button></div>`).join(''); $$('#thq [data-x]').forEach(b => b.onclick = async () => { a.splice(+b.dataset.x, 1); await FusionHub.idb.put(phKey(S.sid, qn), a); if (!a.length && S.phq) S.phq.delete(qn); thq(); if (S === S0 && cur === it0) { uncopy(it0); fillFromPhoto(it0, S0, qn); } }); };
-  $('#phq').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const SS = S; SS.phq = SS.phq || new Set(); SS.phq.add(qn); const it = cur; uncopy(it); if (canRead() && emptySteps(it).length) reading(it, 'busy'); $('#thq').insertAdjacentHTML('beforeend', '<span class="mut small">Adding your photo…</span>');
+  $('#phq').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const SS = S; SS.phq = SS.phq || new Set(); SS.phq.add(qn); const it = cur; uncopy(it); if (canRead() && emptySteps(it).length) reading(it, 'busy'); $('#thq').insertAdjacentHTML('beforeend', '<span class="mut">Adding…</span>');
     pend[qn] = Promise.resolve(pend[qn]).then(async () => { const a = (await FusionHub.idb.get(phKey(SS.sid, qn)).catch(() => null)) || []; for (const f of fs.slice(0, Math.max(0, 3 - a.length))) { try { a.push(await FusionHub.shrink(f)); } catch (x) { alert('This file is not a photo Fusion can read. Try a JPG or PNG.'); } } await FusionHub.idb.put(phKey(SS.sid, qn), a); if (!a.length) SS.phq.delete(qn); }).catch(x => { console.error(x); alert('The photo could not be kept on this device. Try again.'); }).then(() => { if (S === SS && S.items.length + 1 === qn) { thq(); fillFromPhoto(it, SS, qn); } }); };
   thq(); FusionHub.idb.get(phKey(S.sid, qn)).then(a => { if (a && a.length && S === S0 && cur === it0 && !it0.rd) { (S.phq = S.phq || new Set()).add(qn); fillFromPhoto(it0, S0, qn); } }).catch(() => {}); // the page was closed after the photo
   const first = $('#app input.t, #app input.cell'); if (first) first.focus();
@@ -1141,8 +1190,8 @@ const boxes = i => $$(`#app [data-s="${i}"]`), emptyRaw = r => r === '' || /\?/.
 const emptySteps = it => it.steps.map((s, i) => i).filter(i => (it.steps[i].type === 'choice' ? !$(`input[name=s${i}]:checked`) : boxes(i).every(e => !e.value.trim())));
 const shapeOf = s => ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
 function reading(it, state, filled = 0) {
-  it.rd = { state, asked: false }; const d = $('#rdn'); if (!d || cur !== it) return; d.className = 'small ' + (state === 'busy' ? 'mut' : '');
-  d.innerHTML = { busy: 'Fusion is reading your answers from the photo, a few seconds…', filled: `<b>Copied from your photo${filled < it.steps.length ? ' (what was empty and readable)' : ''}. Is it what you wrote?</b> Correct it if not, then press Submit.`, none: '<b>Fusion found no answer it can copy.</b> Type your answers in the boxes: only the boxes are marked.', fail: '<b>The photo could not be read right now.</b> Type your answers in the boxes: only the boxes are marked.', typed: '' }[state];
+  it.rd = { state, asked: false }; const d = $('#rdn'); if (!d || cur !== it) return; d.className = state === 'busy' ? 'mut' : '';
+  d.innerHTML = { busy: 'Reading your picture…', filled: '<b>Copied from your picture. Is it what you wrote?</b> Correct it if needed, then Submit.', none: '<b>No answer found in the picture.</b> Type your answers in the boxes.', fail: '<b>The picture could not be read right now.</b> Type your answers in the boxes.', typed: '' }[state];
 }
 function putStep(s, i, text) { // true: it fitted and is in the boxes
   if (text == null) return false; const E = boxes(i), num = x => Number.isFinite(F.parseNum(x)), rows = String(text).split(/[;\n]+/).map(r => r.replace(/[()\[\]{}]/g, ' ').trim()).filter(Boolean).map(r => r.split(/[,\s]+/).filter(Boolean)); let v = null;
@@ -1170,7 +1219,7 @@ async function fillFromPhoto(it, SS, qn) {
 }
 function mayGo(raws) { // something is empty: wait for the photo once, and never let a photo without answers go by in silence
   if (!raws.some(emptyRaw)) return true; const rd = cur.rd, ph = !!(S.phq && S.phq.has(S.items.length + 1));
-  if (rd && rd.state === 'busy' && !rd.asked) { rd.asked = true; $('#rdn').innerHTML = '<b>One moment, Fusion is still reading your photo.</b> Your answers appear in the boxes in a few seconds.'; return false; }
+  if (rd && rd.state === 'busy' && !rd.asked) { rd.asked = true; $('#rdn').innerHTML = '<b>One moment, Fusion is still reading your picture.</b>'; return false; }
   return confirm(ph ? 'Some boxes are empty. Only what is in the boxes is marked, not the photo. Submit anyway?' : 'Some answers are empty. Submit anyway?');
 }
 function submit() {
@@ -1204,7 +1253,7 @@ function itemOf(r, n) {
 const canLook = r => r.items && r.items.length && itemOf(r, 0).html, sidOf = r => r.sid || `${r.anon || anonId()}-${r.kind}-${String(r.finished).slice(0, 19)}`.replace(/[^A-Za-z0-9_-]/g, '-');
 function look(r) {
   clearInterval(tick); atHome = playing = false; pend = {}; PHOTOS = []; const items = r.items.map((_, n) => itemOf(r, n)), right = items.reduce((s, i) => s + i.results.filter(Boolean).length, 0), all = items.reduce((s, i) => s + i.results.length, 0);
-  $('#app').innerHTML = `<div class="card"><h2>${r.kind === 'live' ? 'Fusion live' : 'Mock ' + r.kind}, ${r.finished.slice(0, 10)}</h2><div>${right}/${all} steps right.${r.grade ? ` Estimated grade then: about ${g1(r.grade)}.` : ''}</div>${FusionHub.key() ? '<div class="mut small">You can still add a photo of your working under a question: Fusion tells you where it goes wrong.</div>' : ''}<div class="row noprint"><button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div></div>` + items.map((it, k) => review(it, k + 1)).join('');
+  $('#app').innerHTML = `<div class="card"><h2>${r.kind === 'live' ? 'Fusion live' : 'Mock ' + r.kind}, ${r.finished.slice(0, 10)}</h2><div>${right}/${all} steps right.${r.grade ? ` Estimated grade then: about ${g1(r.grade)}.` : ''}</div><div class="row noprint"><button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div></div>` + items.map((it, k) => review(it, k + 1)).join('');
   $('#again').onclick = home; workUnder(items, sidOf(r), r.kind, new Set(r.photoQs || [])); window.scrollTo(0, 0);
 }
 /* under every answer of a finished mock or round: her photos, Fusion's comment on her working, and a button to add a photo */
@@ -1215,26 +1264,26 @@ function workUnder(items, sid, go, withPh) {
   const notes = async () => {
     if (!here() || on) return; on = true; tries++; const r = await FusionHub.marks(sid); let open = !r;
     if (r && here()) for (let k = 1; k <= n; k++) { const m = r.marks[k], d = $(`[data-wn="${k}"]`), pd = $(`[data-ph="${k}"]`), ready = m && m.state === 'final' && m.ts >= (sentAt[k] || 0); if (!d) continue;
-      if (ready && m.note) d.innerHTML = `<b>Fusion read your working:</b> ${escapeHtml(m.note)}`; else if (!ready && (withPh.has(k) || (m && m.photos))) { open = true; d.innerHTML = '<span class="mut small">Fusion is reading your working. If your tutor\'s computer is off, the comment comes later: you find it here again.</span>'; }
+      if (ready && m.note) d.innerHTML = `<b>Fusion read your working:</b> ${escapeHtml(m.note)}`; else if (!ready && (withPh.has(k) || (m && m.photos))) { open = true; d.innerHTML = '<span class="mut">Fusion is reading your working. The comment appears here.</span>'; }
       if (m && m.photos && pd && !pd.innerHTML) { let x = ''; for (let i = 1; i <= m.photos; i++) { const u = await FusionHub.photo(sid, k, i); if (u) x += img(u); } if (!pd.innerHTML) pd.innerHTML = x; } }
     on = false; if (open && here()) setTimeout(notes, tries < 45 ? 4000 : 30000); };
   (async () => { await Promise.all(Object.values(pend)); for (let k = 1; k <= n; k++) (await paint(k)).forEach((p, j) => PHOTOS.push({ name: `question-${k}-${j + 1}.jpg`, data: p })); if ($('#thumbs') && here()) $('#thumbs').dispatchEvent(new Event('photos')); if (FusionHub.key()) notes(); })();
-  if (FusionHub.key()) $$('[data-ap]').forEach(d => { const k = +d.dataset.ap; d.innerHTML = '<label class="phbtn small">📷 Add a photo of your working<input type="file" accept="image/*" multiple style="display:none"></label>';
+  if (FusionHub.key()) $$('[data-ap]').forEach(d => { const k = +d.dataset.ap; d.innerHTML = `<label class="phbtn">${CAM}Add picture<input type="file" accept="image/*" multiple style="display:none"></label>`;
     d.querySelector('input').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; let a = await own(k); { const m = ((await FusionHub.marks(sid)) || { marks: {} }).marks[k], b = []; if (m && m.photos > a.length) { for (let i = 1; i <= m.photos; i++) { const u = await FusionHub.photo(sid, k, i); if (u) b.push(u); } if (b.length > a.length) a = b; } } // more were added on her other device
       if (a.length >= 3) return alert('There are 3 photos under this question already.'); const had = a.length; for (const f of fs.slice(0, 3 - had)) { try { a.push(await FusionHub.shrink(f)); } catch (x) { alert('This file is not a photo Fusion can read. Try a JPG or PNG.'); } } if (a.length === had) return;
       try { await FusionHub.idb.put(phKey(sid, k), a); } catch (x) { return alert('The photo could not be kept on this device. Try again.'); } withPh.add(k); sentAt[k] = FusionHub.now(); await sendWork(items[k - 1], k, sid, go); await paint(k); tries = 0; notes(); }; });
 }
 function review(it, k) {
-  return `<div class="card"><div class="mut small">Question ${k} · ${F.TOPICS[it.topic]} · ${it.results.filter(Boolean).length}/${it.results.length} right</div>
+  return `<div class="card"><div class="eyebrow">Question ${k} · ${F.TOPICS[it.topic]} · ${it.results.filter(Boolean).length}/${it.results.length} right</div>
     <div class="qtext">${it.html}</div>
     ${it.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>
-      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;<span class="mut small">you: ${escapeHtml(it.raws[i] || '(blank)')}</span>
+      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;<span class="mut">you: ${escapeHtml(it.raws[i] || '(blank)')}</span>
       ${it.results[i] ? '' : `<div>Answer: ${rightHtml(s)}</div>`}</div></div>`).join('')}
     <div class="sol"><b>Worked solution.</b> ${it.sol}</div><div class="wnote" data-wn="${k}"></div><div class="thq" data-ph="${k}"></div><div class="noprint" data-ap="${k}"></div></div>`;
 }
 function feedback(it) {
   const last = S.items.length >= S.n;
-  $('#app').innerHTML = band() + review(it, S.items.length) + `<div class="card feel"><span class="mut small">How did that one feel?</span>&nbsp;
+  $('#app').innerHTML = band() + review(it, S.items.length) + `<div class="card feel"><span class="lbl">How did it feel?</span>
     ${['easy', 'ok', 'hard'].map(f => `<button class="ghost" data-feel="${f}">${f}</button>`).join('')}</div>
     <div class="row"><button id="nx">${last ? 'See results' : 'Next question'}</button>${last ? '' : '<button class="ghost" id="stop">Stop here</button>'}</div>`;
   $$('[data-feel]').forEach(b => b.onclick = () => { it.feel = b.dataset.feel; $$('[data-feel]').forEach(x => x.className = x === b ? '' : 'ghost'); });
@@ -1259,19 +1308,20 @@ function finish() {
   const famsSeen = [...new Set(S.items.map(it => it.fam))].map(id => F.BANK.find(f => f.id === id));
   const learned = famsSeen.map(f => { const ks = Object.keys(S.shadow).filter(k => k.startsWith(f.id + ':')), m = a => ks.reduce((s, k) => s + S.shadow[k][a], 0) / ks.length;
     const d = m('mu') - m('mu0'); return `<tr><td>${f.name}</td><td>${ks.reduce((s, k) => s + S.shadow[k].n, 0)}</td><td>${d > 0.3 ? 'harder than rated' : d < -0.3 ? 'easier than rated' : 'about as rated'} (${(d >= 0 ? '+' : '') + d.toFixed(2)})</td></tr>`; }).join('');
-  const photoCard = FusionHub.key() ? `<div class="card noprint"><b>Saved in your Fusion account.</b> You do not have to send anything: ${TUTOR} sees it too. Made it on paper? Add a photo of your working under a question below, and Fusion tells you where it goes wrong.</div>` : S.go === 'live' ? '' : `<div class="card noprint"><h2>Last step: send mock ${S.go} to ${TUTOR}</h2>
-    <div>Add photos of your written work (all pages, question numbers on the paper). Your typed answers are already graded below; with the photos ${TUTOR} also grades how you got there.</div>
-    <div class="row"><label class="ghost" style="border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:8px 14px;cursor:pointer">Add photos<input type="file" id="ph" accept="image/*" multiple style="display:none"></label><span class="mut small" id="phn">no photos yet</span></div>
+  const photoCard = FusionHub.key() ? '' : S.go === 'live' ? '' : `<div class="card noprint"><h2>Send mock ${S.go} to ${TUTOR}</h2>
+    <div>Add pictures of your written work, then send. Your typed answers are graded below already.</div>
+    <div class="row"><label class="phbtn">${CAM}Add pictures<input type="file" id="ph" accept="image/*" multiple style="display:none"></label><span class="mut" id="phn"></span></div>
     <div class="thumbs" id="thumbs"></div>
-    <div class="row"><button id="exp">Send mock ${S.go} to ${TUTOR}</button><span class="mut small">Saves one file; the next step shows where to upload it.</span></div></div>`;
+    <div class="row"><button id="exp">Send mock ${S.go} to ${TUTOR}</button></div></div>`;
   $('#app').innerHTML = band('Estimated grade') + photoCard + `<div class="card">
-    <h2>${S.go === 'live' ? 'Fusion live' : 'Mock ' + S.go}: about ${g1(sum.mid)} <span class="mut small" style="font-weight:400">(likely ${g1(sum.lo)} to ${g1(sum.hi)}, chance to pass ${pct(sum.pass)}, on lessons 1 to ${S.through})</span></h2>
-    <div class="mut small">${right}/${steps} steps right. A first estimate: it gets sharper with every session.</div>
-    <table class="tp" style="margin-top:10px"><tr><th>Topic</th><th>This session</th><th>Typical step right</th><th></th></tr>
+    <div class="eyebrow">${S.go === 'live' ? 'Fusion live' : 'Mock ' + S.go} · expected grade</div>
+    <div class="big">${g1(sum.mid)}</div>
+    <div class="mut">Likely ${g1(sum.lo)} to ${g1(sum.hi)} · chance to pass ${pct(sum.pass)} · ${right}/${steps} steps right${FusionHub.key() ? ' · saved, you do not have to send anything' : ''}</div>
+    <table class="tp" style="margin-top:18px"><tr><th>Topic</th><th>This session</th><th colspan="2">Chance to get a step right</th></tr>
     ${rows.map(([t, T]) => `<tr><td>${F.TOPICS[t]}</td><td>${T.ok}/${T.n}</td><td style="width:30%"><div class="meter"><i style="width:${pct(T.mastery)}"></i></div></td><td class="lvl">${pct(T.mastery)} · ${level(T.mastery)}</td></tr>`).join('')}</table>
     <p><b>Study next:</b> ${weak.length ? weak.map(([t]) => `${F.TOPICS[t]} (${TOPIC_LESSON[t]})`).join('; ') : 'nothing urgent: keep going with Fusion live'}.</p>
     <div class="row noprint">${S.go === 'live' ? `<button id="more">Another live round</button>${FusionHub.key() ? '' : `<button class="ghost" id="exp">Send to ${TUTOR}</button>`}` : ''}<button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div>
-    <details class="small mut noprint" style="margin-top:10px"><summary>What Fusion learned about the questions (for ${TUTOR})</summary>
+    <details class="foot noprint" style="margin-top:14px"><summary>What Fusion learned about the questions (for ${TUTOR})</summary>
       <p>Per question type: how many steps answered so far and how hard it turned out compared with my rating. From one student this still mixes up how hard a question is with how strong she is in that topic, so it is recorded but not yet used to measure her; pooled over many students it becomes the calibration.</p>
       <table class="tp"><tr><th>Question type</th><th>Steps answered</th><th>Difficulty</th></tr>${learned}</table></details></div>
     <h2 style="margin-top:22px">Your answers and the worked solutions</h2>` + S.items.map((it, k) => review(it, k + 1)).join('');
