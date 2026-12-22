@@ -1039,10 +1039,10 @@ function home() {
     <div>Questions picked for you one at a time from lessons 1 to ${L}: more where you're weak, at a level where you get most right but not all. Feedback and the worked solution after each one. Stop whenever you want.</div>
     <div class="row">${ready ? '<button data-go="live">Start Fusion live</button><span class="mut small">rounds of up to 12 questions, as many as you like</span>' : '<button disabled>Opens after mocks A and B</button>'}${(h.sessions || []).some(r => r.kind === 'live' && canLook(r)) ? '<a href="#" class="small" data-look="live">Look at your last round again</a>' : ''}</div></div>
   ${(h.sessions || []).length && !FusionHub.key() ? `<div class="card"><b>Send everything to ${TUTOR}</b><div class="mut small">One file with all your mocks and rounds. Every mock in it is graded, and the feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
-  <div class="card consent"><b>Quick question</b>
+  ${consent === null ? `<div class="card consent"><b>Quick question</b>
     <div style="margin:4px 0 8px">Can I use your answers to train the AI behind Fusion? Anonymous: no name, nothing that leads back to you. Saying no changes nothing.</div>
-    <label><input type="radio" name="c" value="yes" ${consent === true ? 'checked' : ''}> Yes, go ahead</label>&nbsp;&nbsp;
-    <label><input type="radio" name="c" value="no" ${consent === false ? 'checked' : ''}> No thanks</label></div>
+    <label><input type="radio" name="c" value="yes"> Yes, go ahead</label>&nbsp;&nbsp;
+    <label><input type="radio" name="c" value="no"> No thanks</label></div>` : ''}
   <details class="small mut"><summary>How does it work?</summary>
     <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. It also keeps track of how hard each question type really is, so it gets sharper over time. ${FusionHub.key() ? 'Everything is saved on this device and in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
     <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry.</p></details>
