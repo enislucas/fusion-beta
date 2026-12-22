@@ -629,6 +629,9 @@ class Session {
     this.learn = !!o.learn;       // move the difficulties used to measure (only right when many students are pooled)
     this.shadow = o.shadow || null; // learn difficulties from these answers into a separate record, to pool later
     this.feedback = this.fixed ? 'end' : 'each'; this.given = 0; this.queue = []; this.items = []; this.recent = [];
+    // learning from mistakes: a type answered wrong comes back with new numbers two questions later (spaced, not at once),
+    // and types missed before (mocks, earlier rounds) stay "to fix" until right twice in a row. fix: {famId: right streak since the miss}
+    this.due = []; this.back = {}; this.asked = {}; this.fix = {}; for (const [id, n] of Object.entries(o.fix || {})) if (this.fams.some(f => f.id === id)) this.fix[id] = n;
   }
   topicFams(t) { return this.fams.filter(f => f.topic === t); }
   mastery(t) { return (gradeOf(this.tab[t].mean(), this.cal, this.topicFams(t)) - 1) / 9; } // expected share right, typical question
@@ -638,21 +641,29 @@ class Session {
   }
   /* live: aim at about 65% success in the topic, lean to weak and still-uncertain topics, prefer informative questions,
      never repeat a question type within the last five */
-  select() {
+  select(relax = 0) {
     if (this.given >= this.n) return null;
     if (this.fixed) { const it = this.fixed[this.given++]; return this.prep(BANK.find(f => f.id === it.fam), it); }
-    let best = null, bs = -Infinity;
+    let best = null, bs = -Infinity; const dueNow = this.due.filter(d => d.at <= this.given).map(d => d.id);
     for (const f of this.fams) {
-      if (this.recent.includes(f.id)) continue;
+      if ((this.recent.includes(f.id) || (relax < 2 && this.asked[f.id] >= 2)) && !dueNow.includes(f.id)) continue; // at most twice a round (a twin she asks for aside), unless the lessons so far have too few types
       const tab = this.tab[f.topic], th = tab.mean(), st = PROFILE[f.id].map((s, i) => ({ k: this.cal[`${f.id}:${i}`], c: s.c }));
       const p = st.reduce((s, x) => s + pStep(th, x.k.mu, x.c, x.k.sd), 0) / st.length;
       const info = st.reduce((s, x) => s + infoStep(th, x.k.mu, x.c, x.k.sd), 0) / st.length;
-      const sc = -Math.abs(p - 0.65) + 0.3 * (1 - this.mastery(f.topic)) + 0.2 * tab.sd() + 0.3 * info + 0.05 * this.r();
+      let sc = -Math.abs(p - 0.65) + 0.3 * (1 - this.mastery(f.topic)) + 0.2 * tab.sd() + 0.3 * info + 0.05 * this.r();
+      if (dueNow.includes(f.id)) sc += 1.5;                                                  // wrong two questions ago: again, new numbers (always wins)
+      else if (f.id in this.fix && !this.due.some(d => d.id === f.id) && !this.items.some(x => x.fam === f.id)) sc += 0.3; // missed before, not fixed yet, not asked in this round
       if (sc > bs) { bs = sc; best = f; }
     }
-    if (!best) { this.recent = []; return this.select(); }
+    if (!best) { this.recent = []; return relax < 2 ? this.select(relax + 1) : null; }
     this.recent.push(best.id); if (this.recent.length > Math.min(5, this.fams.length - 1)) this.recent.shift();
-    this.given++; return this.prep(best, best.gen(this.r, { through: this.through }));
+    const again = best.id in this.fix; this.due = this.due.filter(d => d.id !== best.id); this.asked[best.id] = (this.asked[best.id] || 0) + 1;
+    this.given++; return Object.assign(this.prep(best, best.gen(this.r, { through: this.through })), again ? { again: true } : {});
+  }
+  /* the same type with new numbers, right now (the student asked for it after a wrong answer); counts in the round */
+  twin(item) {
+    const f = this.fams.find(x => x.id === item.fam); if (!f || this.fixed || this.given >= this.n) return null;
+    this.given++; return Object.assign(this.prep(f, f.gen(this.r, { through: this.through })), { again: true, twin: true });
   }
   next(lookahead = 0) {
     while (this.queue.length < 1 + lookahead) { const it = this.select(); if (!it) break; this.queue.push(it); }
@@ -667,6 +678,13 @@ class Session {
       if (this.learn) learnDifficulty(k, tab, s.c, ok);
       this.ab.update(k.mu, s.c, ok, k.sd); tab.update(k.mu, s.c, ok, k.sd); // 2. where is she, overall and in this topic?
     });
+    if (!this.fixed) {                                                                          // 3. what to bring back
+      if (item.results.every(Boolean)) {
+        if (item.fam in this.fix && ++this.fix[item.fam] >= 2) delete this.fix[item.fam];
+        const d = this.due.find(x => x.id === item.fam); if (d) d.at = Math.max(d.at, this.given + 2); // right just after the miss: once more, later
+      }
+      else { this.fix[item.fam] = 0; this.due = this.due.filter(d => d.id !== item.fam); if (!this.back[item.fam] && (this.asked[item.fam] || 0) < 2) { this.back[item.fam] = 1; this.due.push({ id: item.fam, at: this.given + 2 }); } } // back once per round: wrong again, a later round
+    }
     this.items.push(item); return item.results;
   }
   stop() { this.n = this.given; this.queue = []; }
@@ -694,9 +712,21 @@ function replayCalib(records, base) {
   return cal;
 }
 
-const api = { rngFrom, LA, fmt, show, parseNum, parseVec, parseMat, checkStep, keyOf, answerHtml, hintOf, mat,
+/* the types to fix, from her saved sessions (mocks and live, oldest first): missed, and not right twice in a row since.
+   -> {famId: right streak since the last miss} */
+function fixFrom(sessions) {
+  const st = {};
+  for (const r of (sessions || []).slice().sort((a, b) => String(a.finished).localeCompare(String(b.finished))))
+    for (const it of r.items || []) {
+      if (!it.fam || !(it.steps || []).length) continue;
+      if (it.steps.every(x => x.right)) { if (it.fam in st && ++st[it.fam] >= 2) delete st[it.fam]; } else st[it.fam] = 0;
+    }
+  return st;
+}
+
+const api = { rngFrom, fixFrom, LA, fmt, show, parseNum, parseVec, parseMat, checkStep, keyOf, answerHtml, hintOf, mat,
   TOPICS, BANK, TFBANK, IRT, pStep, infoStep, gradeOf, Ability, Session, LESSONS, famsThrough, fixedMocks, MOCK_THROUGH,
-  defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.3.0' };
+  defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.4.0' };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fusion = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1077,7 +1107,7 @@ function home() {
       <div>${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH}, like a real paper. No calculator, about 90 minutes.</div>
       ${d ? `<div class="mut" style="margin-top:6px">${d.right}/${d.steps} steps right on ${d.date.slice(0, 10)}. ${(h.sessions || []).some(r => r.kind === k && canLook(r)) ? `<a href="#" data-look="${k}">Look at it again</a>` : ''}</div>` : ''}
       <div class="row"><button ${i === 1 && !done.A ? 'class="ghost"' : ''} data-go="${k}">${d ? 'Do it again' : 'Start mock ' + k}</button></div></div>`; };
-  const ready = done.A && done.B;
+  const ready = done.A && done.B, inLive = F.famsThrough(through()), nfix = ready ? Object.keys(F.fixFrom(h.sessions)).filter(id => inLive.some(f => f.id === id)).length : 0;
   $('#app').innerHTML = `<h1>Fusion <span class="mut">· Linear Algebra</span></h1>
   <div class="lead">Two mocks show where you are. Then Fusion live adapts to you, question by question.</div>
   ${ip ? `<div class="card notice"><h2 style="margin-top:0">Unfinished: ${ip.go === 'live' ? 'a Fusion live round' : 'mock ' + ip.go}</h2><div>${ip.answers.length} question${ip.answers.length === 1 ? '' : 's'} answered, started ${ip.started.slice(0, 10)}. It was kept for you${FusionHub.key() ? ', on every device with your link' : ''}: go on where you stopped.</div><div class="row"><button id="resume">Go on</button><button class="ghost" id="drop">Throw it away</button></div></div>` : ''}
@@ -1085,7 +1115,7 @@ function home() {
   ${whereCard(h)}
   ${mockCard('A', 0)}${mockCard('B', 1)}
   <div class="card"><h2>Fusion live</h2>
-    <div>Questions from lessons 1 to ${L}, picked one at a time where you can gain the most, with the worked solution after each. Rounds of 12, as many as you like.</div>
+    <div>Questions from lessons 1 to ${L}, picked one at a time where you can gain the most, with the worked solution after each. Rounds of 12, as many as you like.</div>${nfix ? `<div class="mut" style="margin-top:6px">${nfix} question type${nfix > 1 ? 's' : ''} to fix: they come back with new numbers until you get them right twice in a row.</div>` : ''}
     <div class="row">${ready ? '<button data-go="live">Start Fusion live</button>' : '<button disabled>Opens after mocks A and B</button>'}${(h.sessions || []).some(r => r.kind === 'live' && canLook(r)) ? '<a href="#" data-look="live">Look at your last round again</a>' : ''}</div></div>
   ${(h.sessions || []).length && !FusionHub.key() ? `<div class="card"><h2>Send everything to ${TUTOR}</h2><div>One file with all your mocks and rounds. The feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
   ${consent === null ? `<div class="card consent"><b>Quick question</b>
@@ -1093,7 +1123,7 @@ function home() {
     <label><input type="radio" name="c" value="yes"> Yes, go ahead</label>&nbsp;&nbsp;
     <label><input type="radio" name="c" value="no"> No thanks</label></div>` : ''}
   <details class="foot" style="margin-top:28px"><summary>How does Fusion work?</summary>
-    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. ${FusionHub.key() ? 'Everything is saved in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
+    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. A question you get wrong comes back with new numbers two questions later, and in later rounds, until you get it right twice in a row. ${FusionHub.key() ? 'Everything is saved in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
     <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry. Prefer paper? <a href="mocks.pdf" download>Both mocks as one PDF</a>.</p></details>
   <details class="foot"><summary>Settings (for ${TUTOR})</summary>
     <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>lessons 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
@@ -1117,11 +1147,12 @@ function start(go, resume) {
   const prior = ip ? ip.prior : pr ? Object.assign(wid(pr), { topic: Object.fromEntries(Object.entries(pr.topic || {}).map(([t, q]) => [t, wid(q)])) }) : null;
   const live = go === 'live';
   const seed = ip ? ip.seed : (Date.now() ^ (Math.random() * 1e9)) >>> 0, thr = ip ? ip.through : live ? through() : F.MOCK_THROUGH, shadow0 = ip ? ip.shadow : h.calibLearned || null;
-  S = new F.Session({ mode: live ? 'live' : 'fixed', seed, through: thr, calib: BANK_CAL(), shadow: F.loadCalib(shadow0), prior, items: live ? null : MOCKS[NAMES.indexOf(go)], n: 12 });
+  const fix = ip ? ip.fix || {} : live ? F.fixFrom(h.sessions) : {}; // the types she missed before (mocks and rounds) and has not fixed yet
+  S = new F.Session({ mode: live ? 'live' : 'fixed', seed, through: thr, calib: BANK_CAL(), shadow: F.loadCalib(shadow0), prior, items: live ? null : MOCKS[NAMES.indexOf(go)], n: 12, fix });
   S.go = go; PHOTOS = []; startedAt = ip ? ip.started : new Date().toISOString(); S.t00 = Date.now() - 1000 * (ip ? ip.secs || 0 : 0);
   S.sid = ip ? ip.sid : `${anonId()}-${go}-${startedAt.slice(0, 19).replace(/[:T]/g, '-')}`;
-  if (ip) { let k = 0; for (const a of ip.answers) { const it = S.next(LOOKAHEAD); if (!it) break; if (a.fam && a.fam !== it.fam) { S.queue.unshift(it); save(x => { x.inprog.answers = x.inprog.answers.slice(0, k); }); break; } S.answer(it, a.raws, a.secs); k++; } lateWork(S.items.slice(), S.sid, go).catch(console.error); } // the questions changed since then: go on from the last one that is the same
-  else save(x => { if (x.inprog) x.parked = [x.inprog, ...(x.parked || [])]; x.inprog = { go, seed, prior, through: thr, shadow: shadow0, started: startedAt, sid: S.sid, answers: [], secs: 0 }; });
+  if (ip) { let k = 0; for (const a of ip.answers) { const it = a.tw ? S.twin(S.items[S.items.length - 1] || {}) : S.next(LOOKAHEAD); if (!it) break; if (a.fam && a.fam !== it.fam) { S.queue.unshift(it); save(x => { x.inprog.answers = x.inprog.answers.slice(0, k); }); break; } S.answer(it, a.raws, a.secs); k++; } lateWork(S.items.slice(), S.sid, go).catch(console.error); } // the questions changed since then: go on from the last one that is the same
+  else save(x => { if (x.inprog) x.parked = [x.inprog, ...(x.parked || [])]; x.inprog = { go, seed, prior, through: thr, shadow: shadow0, fix, started: startedAt, sid: S.sid, answers: [], secs: 0 }; });
   clearInterval(tick); tick = setInterval(() => { const el = $('#clock'); if (el) el.textContent = clock(); }, 1000);
   nextQ();
 }
@@ -1168,7 +1199,7 @@ function nextQ() {
   if (!cur) return finish();
   t0 = Date.now();
   $('#app').innerHTML = band() + `<div class="card">
-    <div class="eyebrow">Question ${S.items.length + 1} of ${S.n} · ${F.TOPICS[cur.topic]}</div>
+    <div class="eyebrow">Question ${S.items.length + 1} of ${S.n} · ${F.TOPICS[cur.topic]}${cur.again ? ' · again, with new numbers' : ''}</div>
     <div class="qtext">${cur.html}</div>
     ${cur.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>${inputFor(s, i)}${HINT[s.type] ? `<div class="hint mut">${HINT[s.type]}</div>` : ''}</div>`).join('')}
     <div class="row" style="margin-top:14px"><label class="phbtn">${CAM}Add picture<input type="file" id="phq" accept="image/*" multiple style="display:none"></label></div><div class="thq" id="thq"></div><div id="rdn" role="status"></div>
@@ -1227,7 +1258,7 @@ function submit() {
   if (!mayGo(raws)) return;
   const st0 = store.get(), ahead = front(st0, S.sid); if (ahead && ahead.sid === S.sid && ahead.answers.length > S.items.length) { alert('You went on with this at another device. Fusion goes on from there.'); save(h => { front(h, S.sid); }); return start(ahead.go, true); }
   const secs = Math.round((Date.now() - t0) / 1000); S.answer(cur, raws, secs); persist();
-  save(h => { const q = front(h, S.sid); if (q && q.answers.length === S.items.length - 1) { q.answers.push({ fam: cur.fam, raws, secs, ph: S.phq && S.phq.has(S.items.length) ? 1 : 0 }); q.secs = (Date.now() - S.t00) / 1000; } });
+  save(h => { const q = front(h, S.sid); if (q && q.answers.length === S.items.length - 1) { q.answers.push(Object.assign({ fam: cur.fam, raws, secs, ph: S.phq && S.phq.has(S.items.length) ? 1 : 0 }, cur.twin ? { tw: 1 } : {})); q.secs = (Date.now() - S.t00) / 1000; } });
   sendWork(cur, S.items.length);
   if (S.feedback === 'each') return feedback(cur);
   nextQ();
@@ -1285,7 +1316,8 @@ function feedback(it) {
   const last = S.items.length >= S.n;
   $('#app').innerHTML = band() + review(it, S.items.length) + `<div class="card feel"><span class="lbl">How did it feel?</span>
     ${['easy', 'ok', 'hard'].map(f => `<button class="ghost" data-feel="${f}">${f}</button>`).join('')}</div>
-    <div class="row"><button id="nx">${last ? 'See results' : 'Next question'}</button>${last ? '' : '<button class="ghost" id="stop">Stop here</button>'}</div>`;
+    <div class="row"><button id="nx">${last ? 'See results' : 'Next question'}</button>${!last && S.go === 'live' && !it.results.every(Boolean) ? '<button class="ghost" id="tw">Try one like it</button>' : ''}${last ? '' : '<button class="ghost" id="stop">Stop here</button>'}</div>`;
+  if ($('#tw')) $('#tw').onclick = () => { const t = S.twin(it); if (t) S.queue.unshift(t); nextQ(); }; // fix it now: the same type, new numbers
   $$('[data-feel]').forEach(b => b.onclick = () => { it.feel = b.dataset.feel; $$('[data-feel]').forEach(x => x.className = x === b ? '' : 'ghost'); });
   $('#nx').onclick = nextQ; if ($('#stop')) $('#stop').onclick = () => { S.stop(); finish(); };
   window.scrollTo(0, 0);
