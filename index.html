@@ -97,12 +97,18 @@ dialog{border-radius:22px;background:var(--card)}
 .eyebrow{font-size:14px;color:var(--mut);margin-bottom:6px}
 .feel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.feel .lbl{margin-right:6px}
 input[type=radio],input[type=checkbox]{accent-color:var(--ink)}
+.back{display:inline-block;color:var(--mut);text-decoration:none;font-size:15px;margin:-18px 0 14px;padding:4px 0}.back:hover{color:var(--ink)}
+input.t.w{width:min(100%,620px)}.nc{display:inline-flex;flex-wrap:wrap;gap:8px 18px;align-items:center}.nc label{display:inline-flex;align-items:center;gap:7px}.nc input.cell{width:92px}.nc input.cell.w{width:150px}
+.choice{display:flex;flex-wrap:wrap;gap:6px 22px}.choice.col{flex-direction:column;gap:8px}.choice label{margin:0;padding:3px 0}
+textarea.code{display:block;width:100%;min-height:64px;resize:vertical;font-size:15px;line-height:1.5;padding:12px 14px;tab-size:2}.runrow button{border-color:rgba(36,34,31,.17)!important;color:var(--ink)!important}.con .rout{margin:8px 0}
+.rcode.mine{margin:6px 0}.why{margin:4px 0 6px}
+@media (max-width:560px){textarea.code,input.t,input.cell{font-size:16px}}
 }
 </style>
 </head>
 <body>
 <main id="app"></main>
-<script>window.FUSION_APP = 'fusion-linalg';</script>
+<!--PACK--><script>window.FUSION_APP = window.FUSION_PACK ? FUSION_PACK.app : 'fusion-linalg';</script>
 <script>
 /* Fusion v0.3: an adaptive exam engine with a question bank that writes and grades its own questions.
    Course pack: first-year linear algebra (no calculator). No dependencies: runs in any browser, and in Node for tests.
@@ -118,6 +124,9 @@ input[type=radio],input[type=checkbox]{accent-color:var(--ink)}
    - practice mode aims at about 70% success and leans towards the student's weak topics. */
 (function (root) {
 'use strict';
+/* another course on the same engine: packs/maths.js and packs/prog.js give their own topics, question types, answer types and
+   mocks (window.FUSION_PACK, loaded before this file). Without a pack this is linear algebra, exactly as before */
+const PACK = root.FUSION_PACK || null, KIND = s => (PACK && PACK.TYPES ? PACK.TYPES[s.type] : null);
 
 /* ---------- 1. Seeded random numbers ---------- */
 function rngFrom(seed) {
@@ -251,6 +260,7 @@ function basisOk(s, V) {
 }
 function checkStep(s, raw) {
   try {
+    if (KIND(s)) return !!KIND(s).check(s, raw);
     switch (s.type) {
       case 'num': return near(parseNum(raw), s.ans);
       case 'vec': { const v = parseVec(raw); return v.length === s.ans.length && v.every((x, i) => near(x, s.ans[i])); }
@@ -258,7 +268,7 @@ function checkStep(s, raw) {
         return v.length === t.length && v.every((x, i) => near(x, t[i])); }
       case 'mat': { const M = parseMat(raw); return M.length === s.ans.length &&
         M.every((r, i) => r.length === s.ans[i].length && r.every((x, j) => near(x, s.ans[i][j]))); }
-      case 'choice': return normChoice(raw) === s.ans;
+      case 'choice': return normChoice(raw) === normChoice(s.ans);
       case 'eigvec': { const v = parseVec(raw); if (v.length !== s.A.length || !v.every(Number.isFinite) || v.every(x => Math.abs(x) < 1e-9)) return false;
         return LA.mv(s.A, v).every((x, i) => Math.abs(x - s.lam * v[i]) < 1e-6); }
       case 'parallel': { const v = parseVec(raw); if (v.length !== s.ans.length || !v.every(Number.isFinite) || v.every(x => Math.abs(x) < 1e-9)) return false;
@@ -270,6 +280,7 @@ function checkStep(s, raw) {
 }
 /* what to type to get it right (tests, answer keys) */
 function keyOf(s) {
+  if (KIND(s)) return KIND(s).key(s);
   switch (s.type) {
     case 'num': return fmt(s.ans);
     case 'vec': case 'set': case 'eigvec': case 'parallel': return s.ans.map(fmt).join(', ');
@@ -280,6 +291,7 @@ function keyOf(s) {
 }
 /* how to show the right answer to a student (HTML) */
 function answerHtml(s) {
+  if (KIND(s)) return KIND(s).show(s);
   switch (s.type) {
     case 'num': return show(s.ans);
     case 'vec': return vecTxt(s.ans);
@@ -298,7 +310,7 @@ function hintOf(s) {
 }
 
 /* ---------- 4. The question bank: 23 families, each writes a fresh question and its solution ---------- */
-const TOPICS = { SYS: 'Linear systems & row reduction', MAT: 'Matrix algebra, inverse & LU', DET: 'Determinants',
+const TOPICS = PACK ? PACK.TOPICS : { SYS: 'Linear systems & row reduction', MAT: 'Matrix algebra, inverse & LU', DET: 'Determinants',
   MAP: 'Linear maps, span & independence', SUB: 'Subspaces, rank & Nul A', EIG: 'Eigenvalues & diagonalisation',
   ORT: 'Orthogonality & least squares', TF: 'True / false (concepts)' };
 const YN = ['yes', 'no'], TFO = ['true', 'false'];
@@ -330,7 +342,7 @@ const TFBANK = [
   ['For an m×n matrix A, Nul A is a subspace of ℝⁿ.', 1, 'it contains 0 and is closed under sums and scalar multiples (A(u + v) = Au + Av, A(cu) = cAu).', 5]
 ];
 
-const BANK = [
+const BANK = PACK ? PACK.BANK : [
   { id: 'sys_param', topic: 'SYS', lesson: 1, b: -0.4, name: 'System with a parameter',
     gen(r) {
       const p = r.nz(-3, 3), q = r.int(-5, 5), m = r.nz(-3, 3), h0 = m * p, k0 = m * q;
@@ -598,15 +610,16 @@ class Ability {
 }
 
 /* ---------- 6. Lessons, diagnostic mocks and live sessions ---------- */
-const LESSONS = ['', 'Linear systems, row reduction and span', 'Proofs, span proofs and solution sets', 'Independence, linear maps and their matrices',
+const LESSONS = PACK ? PACK.LESSONS : ['', 'Linear systems, row reduction and span', 'Proofs, span proofs and solution sets', 'Independence, linear maps and their matrices',
   'Inverse, LU factorization and determinants', 'Vector spaces, subspaces, Nul A and Col A', 'Bases, dimension and rank',
   'Eigenvalues, eigenvectors and diagonalization', 'Orthogonality and least squares', 'Exam practice', 'Final drill'];
 const famsThrough = L => BANK.filter(f => f.lesson <= L);
 const QUOTA = { SYS: 2, MAT: 3, DET: 2, MAP: 2, SUB: 2, EIG: 2, ORT: 2, TF: 1 };
-const MOCK_THROUGH = 6; // the two diagnostic mocks are fixed: lessons 1 to 6, the lessons taught by 14 Dec 2026
+const MOCK_THROUGH = PACK ? PACK.THROUGH : 6; // the two diagnostic mocks are fixed: lessons 1 to 6, the lessons taught by 14 Dec 2026
 function shuffle(a, r) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 /* two fixed mocks in course order; together they cover every question type taught so far (B first takes what A left out) */
 function fixedMocks(through = MOCK_THROUGH, seeds = [1, 2]) {
+  if (PACK) return PACK.MOCKS.map((ids, i) => { const r = rngFrom(PACK.seeds[i] * 1009 + 7); return ids.map(id => { const f = BANK.find(x => x.id === id); return Object.assign({ fam: f.id, topic: f.topic, name: f.name }, f.gen(r, { through })); }); });
   const fams = famsThrough(through), seen = new Set();
   return seeds.map(seed => {
     const r = rngFrom(seed * 1009 + through), pick = [];
@@ -714,8 +727,8 @@ function replayCalib(records, base) {
 
 /* the types to fix, from her saved sessions (mocks and live, oldest first): missed, and not right twice in a row since.
    -> {famId: right streak since the last miss} */
-function fixFrom(sessions) {
-  const st = {};
+function fixFrom(sessions, start) { // start: what the tutor saw going wrong in the lessons {famId: 0}
+  const st = { ...(start || {}) };
   for (const r of (sessions || []).slice().sort((a, b) => String(a.finished).localeCompare(String(b.finished))))
     for (const it of r.items || []) {
       if (!it.fam || !(it.steps || []).length) continue;
@@ -726,7 +739,7 @@ function fixFrom(sessions) {
 
 const api = { rngFrom, fixFrom, LA, fmt, show, parseNum, parseVec, parseMat, checkStep, keyOf, answerHtml, hintOf, mat,
   TOPICS, BANK, TFBANK, IRT, pStep, infoStep, gradeOf, Ability, Session, LESSONS, famsThrough, fixedMocks, MOCK_THROUGH,
-  defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.4.0' };
+  defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.5.0', PACK };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fusion = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -990,7 +1003,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 'use strict';
 const F = window.Fusion, LOOKAHEAD = 0; // 1 when grading goes through an AI: the next question is then ready while the last is graded
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const KEY = 'fusion.linalg.v2';
+/* another course on this page (packs/*.js): its texts, answer boxes and looks. Without a pack: linear algebra */
+const P = F.PACK, U = P ? P.ui : null, KT = s => (P && P.TYPES[s.type]) || null, opt = (v, s) => (typeof v === 'function' ? v(s) : v);
+if (P) { document.title = `Fusion · ${U.title}`; const st = document.createElement('style'); st.textContent = P.css; document.head.append(st); }
+const KEY = U ? U.key : 'fusion.linalg.v2';
 /* a full device: go on from memory (the account gets it all), and say so once */
 let ram = null; const full = () => { if (document.querySelector('.fullnote')) return; const d = document.createElement('div'); d.className = 'fullnote'; d.style.cssText = 'position:fixed;left:10px;right:10px;bottom:10px;z-index:60;background:#f6ecdc;border:1px solid #d9bf98;border-radius:10px;padding:10px 14px;font-size:14px'; d.innerHTML = `<b>The storage of this browser is full.</b> ${FusionHub.key() ? 'Your work is still saved in your Fusion account. Keep this page open until it says "Saved".' : 'Make some space, or your last answers are gone when you close this page.'} <button class="ghost" style="padding:2px 10px">OK</button>`; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); };
 const store = { get() { if (ram) return JSON.parse(ram); try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }, set(v) { const t = JSON.stringify(v); try { localStorage.setItem(KEY, t); ram = null; return true; } catch (e) { ram = t; return false; } } };
@@ -1008,12 +1024,12 @@ const TUTOR = 'your tutor';
 let PHOTOS = [];
 const HINT = { set: 'any order', eigvec: 'any nonzero multiple counts', parallel: 'any nonzero multiple counts' };
 const CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-const TOPIC_LESSON = { SYS: 'lesson 1', MAP: 'lessons 2 and 3', MAT: 'lessons 3 and 4', DET: 'lesson 4', SUB: 'lessons 5 and 6', EIG: 'lesson 7', ORT: 'lesson 8', TF: 'all lessons' };
+const TOPIC_LESSON = U ? U.topicOf : { SYS: 'lesson 1', MAP: 'lessons 2 and 3', MAT: 'lessons 3 and 4', DET: 'lesson 4', SUB: 'lessons 5 and 6', EIG: 'lesson 7', ORT: 'lesson 8', TF: 'all lessons' };
 let S = null, cur = null, t0 = 0, startedAt = null, tick = null;
 const g1 = x => (Math.round(x * 10) / 10).toFixed(1), pct = x => Math.round(100 * x) + '%';
 const level = m => (m >= 0.75 ? 'strong' : m >= 0.5 ? 'getting there' : 'needs work');
 /* a lesson opens in Fusion live when it has been given (its end, Dutch time) */
-const TAUGHT = [[7, '2026-12-21T13:25+01:00'], [8, '2026-12-22T09:45+01:00']], unlocked = () => TAUGHT.reduce((m, [l, t]) => (FusionHub.now() >= Date.parse(t) ? Math.max(m, l) : m), F.MOCK_THROUGH);
+const TAUGHT = [[7, '2026-12-21T13:25+01:00'], [8, '2026-12-22T09:45+01:00']], unlocked = () => P ? F.MOCK_THROUGH : TAUGHT.reduce((m, [l, t]) => (FusionHub.now() >= Date.parse(t) ? Math.max(m, l) : m), F.MOCK_THROUGH);
 const through = () => store.get().through || unlocked();
 const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function anonId() { const h = store.get(); if (!h.anon) { h.anon = 'a' + Math.random().toString(36).slice(2, 10); store.set(h); } return h.anon; }
@@ -1049,7 +1065,7 @@ function addPhotos(files, done) {
 
 /* ---------- start page ---------- */
 function whereCard(h) {
-  const pr = h.profile; if (!pr || !pr.topic) return '';
+  const pr = h.profile; if (!pr || !pr.topic || !(h.sessions || []).length) return ''; // a starting picture from the lessons only steers the questions; the student sees measured ones
   const cal = BANK_CAL(), fams = F.BANK;
   const rows = Object.keys(F.TOPICS).filter(t => pr.topic[t]).map(t => [t, (F.gradeOf(pr.topic[t].mean, cal, fams.filter(f => f.topic === t)) - 1) / 9]);
   return `<div class="card"><h2>Where you are now</h2>
@@ -1078,7 +1094,7 @@ function replayAll(sessions, okOf) {
   return prof;
 }
 function recheck() {
-  const h0 = store.get(); if (!(h0.sessions || []).length || h0.recheck === RECHECK) return;
+  const h0 = store.get(); if (P || !(h0.sessions || []).length || h0.recheck === RECHECK) return;
   if (!F.checkStep({ type: 'spanbasis', G: [[1, 0, 0], [0, 1, 0]], dim: 2 }, '1, 0; 0, 1; 0, 0')) return; // an older checker: try again next time
   save(h => {
     h.recheck = RECHECK; const fixed = new Set();
@@ -1104,29 +1120,29 @@ function home() {
   const h = store.get(), done = h.mocks || {}, L = through(), consent = h.consent ?? null, ip = front(h);
   const mockCard = (k, i) => { const d = done[k];
     return `<div class="card"><h2>Mock exam ${k}${d ? '<span class="done">✓ done</span>' : ''}</h2>
-      <div>${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH}, like a real paper. No calculator, about 90 minutes.</div>
+      <div>${U ? U.mock : `${MOCKS[i].length} questions on lessons 1 to ${F.MOCK_THROUGH}, like a real paper. No calculator, about 90 minutes.`}</div>
       ${d ? `<div class="mut" style="margin-top:6px">${d.right}/${d.steps} steps right on ${d.date.slice(0, 10)}. ${(h.sessions || []).some(r => r.kind === k && canLook(r)) ? `<a href="#" data-look="${k}">Look at it again</a>` : ''}</div>` : ''}
       <div class="row"><button ${i === 1 && !done.A ? 'class="ghost"' : ''} data-go="${k}">${d ? 'Do it again' : 'Start mock ' + k}</button></div></div>`; };
-  const ready = done.A && done.B, inLive = F.famsThrough(through()), nfix = ready ? Object.keys(F.fixFrom(h.sessions)).filter(id => inLive.some(f => f.id === id)).length : 0;
-  $('#app').innerHTML = `<h1>Fusion <span class="mut">· Linear Algebra</span></h1>
+  const ready = done.A && done.B, inLive = F.famsThrough(through()), nfix = ready ? Object.keys(F.fixFrom(h.sessions, h.seedFix)).filter(id => inLive.some(f => f.id === id)).length : 0;
+  $('#app').innerHTML = `${U && U.back ? `<a class="back" href="${U.back}">‹ All subjects</a>` : ''}<h1>Fusion <span class="mut">· ${U ? U.title : 'Linear Algebra'}</span></h1>
   <div class="lead">Two mocks show where you are. Then Fusion live adapts to you, question by question.</div>
   ${ip ? `<div class="card notice"><h2 style="margin-top:0">Unfinished: ${ip.go === 'live' ? 'a Fusion live round' : 'mock ' + ip.go}</h2><div>${ip.answers.length} question${ip.answers.length === 1 ? '' : 's'} answered, started ${ip.started.slice(0, 10)}. It was kept for you${FusionHub.key() ? ', on every device with your link' : ''}: go on where you stopped.</div><div class="row"><button id="resume">Go on</button><button class="ghost" id="drop">Throw it away</button></div></div>` : ''}
   ${(h.parked || []).map(q => `<div class="card notice"><h2 style="margin-top:0">Also unfinished: ${q.go === 'live' ? 'a Fusion live round' : 'mock ' + q.go}</h2><div>${q.answers.length} question${q.answers.length === 1 ? '' : 's'} answered, started ${q.started.slice(0, 10)}.</div><div class="row"><button class="ghost" data-park="${q.sid}">Go on with this one</button></div></div>`).join('')}
   ${whereCard(h)}
   ${mockCard('A', 0)}${mockCard('B', 1)}
   <div class="card"><h2>Fusion live</h2>
-    <div>Questions from lessons 1 to ${L}, picked one at a time where you can gain the most, with the worked solution after each. Rounds of 12, as many as you like.</div>${nfix ? `<div class="mut" style="margin-top:6px">${nfix} question type${nfix > 1 ? 's' : ''} to fix: they come back with new numbers until you get them right twice in a row.</div>` : ''}
+    <div>${U ? (L < F.MOCK_THROUGH ? `Questions from ${U.unit}s 1 to ${L}` : 'Questions on everything') : `Questions from lessons 1 to ${L}`}, picked one at a time where you can gain the most, with the worked solution after each. Rounds of 12, as many as you like.</div>${nfix ? `<div class="mut" style="margin-top:6px">${nfix} question type${nfix > 1 ? 's' : ''} to fix: they come back with new numbers until you get them right twice in a row.</div>` : ''}
     <div class="row">${ready ? '<button data-go="live">Start Fusion live</button>' : '<button disabled>Opens after mocks A and B</button>'}${(h.sessions || []).some(r => r.kind === 'live' && canLook(r)) ? '<a href="#" data-look="live">Look at your last round again</a>' : ''}</div></div>
-  ${(h.sessions || []).length && !FusionHub.key() ? `<div class="card"><h2>Send everything to ${TUTOR}</h2><div>One file with all your mocks and rounds. The feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
+  ${(h.sessions || []).length && !FusionHub.key() && !P ? `<div class="card"><h2>Send everything to ${TUTOR}</h2><div>One file with all your mocks and rounds. The feedback comes by email.</div><div class="row"><button id="all">Send everything</button></div></div>` : ''}
   ${consent === null ? `<div class="card consent"><b>Quick question</b>
     <div style="margin:4px 0 8px">Can I use your answers to train the AI behind Fusion? Anonymous: no name, nothing that leads back to you. Saying no changes nothing.</div>
     <label><input type="radio" name="c" value="yes"> Yes, go ahead</label>&nbsp;&nbsp;
     <label><input type="radio" name="c" value="no"> No thanks</label></div>` : ''}
   <details class="foot" style="margin-top:28px"><summary>How does Fusion work?</summary>
-    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade on the lessons so far; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. A question you get wrong comes back with new numbers two questions later, and in later rounds, until you get it right twice in a row. ${FusionHub.key() ? 'Everything is saved in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
-    <p>Type numbers or fractions (−3/2). Vectors and matrices have one box per entry. Prefer paper? <a href="mocks.pdf" download>Both mocks as one PDF</a>.</p></details>
+    <p>Every step you answer updates Fusion's picture of you, per topic. The bar at the top is your expected grade${U ? '' : ' on the lessons so far'}; the band shrinks as Fusion gets surer. Fusion live then picks the question that helps you most right now. A question you get wrong comes back with new numbers two questions later, and in later rounds, until you get it right twice in a row. ${FusionHub.key() ? 'Everything is saved in your Fusion account, so you can go on at any device with your link.' : 'Everything stays on this device.'}</p>
+    <p>${U ? U.typing : 'Type numbers or fractions (−3/2). Vectors and matrices have one box per entry.'} ${!U || U.pdf ? 'Prefer paper? <a href="mocks.pdf" download>Both mocks as one PDF</a>.' : ''}</p></details>
   <details class="foot"><summary>Settings (for ${TUTOR})</summary>
-    <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>lessons 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
+    <p>Fusion live uses: <select id="thr">${F.LESSONS.map((n, i) => (i ? `<option value="${i}" ${i === L ? 'selected' : ''}>${U ? U.unit : 'lesson'}s 1 to ${i} (${n})</option>` : '')).join('')}</select></p>
     <p><button class="ghost" id="reset">Reset this device</button></p></details>`;
   if (h.notice) { const n = document.createElement('div'); n.className = 'card notice'; n.innerHTML = `${h.notice} <button class="ghost" id="nok">OK</button>`; $('#app').prepend(n); $('#nok').onclick = () => { save(x => { delete x.notice; }); home(); }; }
   $$('input[name=c]').forEach(i => i.onchange = () => { save(h => { h.consent = i.value === 'yes'; }); home(); });
@@ -1147,7 +1163,7 @@ function start(go, resume) {
   const prior = ip ? ip.prior : pr ? Object.assign(wid(pr), { topic: Object.fromEntries(Object.entries(pr.topic || {}).map(([t, q]) => [t, wid(q)])) }) : null;
   const live = go === 'live';
   const seed = ip ? ip.seed : (Date.now() ^ (Math.random() * 1e9)) >>> 0, thr = ip ? ip.through : live ? through() : F.MOCK_THROUGH, shadow0 = ip ? ip.shadow : h.calibLearned || null;
-  const fix = ip ? ip.fix || {} : live ? F.fixFrom(h.sessions) : {}; // the types she missed before (mocks and rounds) and has not fixed yet
+  const fix = ip ? ip.fix || {} : live ? F.fixFrom(h.sessions, h.seedFix) : {}; // the types she missed before (mocks and rounds) and has not fixed yet
   S = new F.Session({ mode: live ? 'live' : 'fixed', seed, through: thr, calib: BANK_CAL(), shadow: F.loadCalib(shadow0), prior, items: live ? null : MOCKS[NAMES.indexOf(go)], n: 12, fix });
   S.go = go; PHOTOS = []; startedAt = ip ? ip.started : new Date().toISOString(); S.t00 = Date.now() - 1000 * (ip ? ip.secs || 0 : 0);
   S.sid = ip ? ip.sid : `${anonId()}-${go}-${startedAt.slice(0, 19).replace(/[:T]/g, '-')}`;
@@ -1170,14 +1186,27 @@ function band(title) {
 }
 
 /* ---------- a question ---------- */
+const NOFIX = 'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"';
+function packInput(s, i, K) {
+  const at = `data-s="${i}" data-r="0"`, ph = escapeHtml(opt(K.place, s) || '');
+  if (K.input === 'code') return `<textarea class="code" ${at} data-c="0" rows="2" ${NOFIX} aria-label="Your R code" placeholder="${ph}"></textarea><div class="row sub runrow"><button class="ghost" data-run="${i}" type="button">Run</button><span class="mut small">or ${/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl'} + Enter</span></div><div class="con" id="con${i}" role="status"></div>`;
+  if (K.input === 'cells') { const N = opt(K.names, s) || []; return `<span class="nc">${Array.from({ length: K.n(s) }, (_, j) => `<label>${N[j] ? `<span>${N[j]}</span>` : ''}<input class="cell${K.wide ? ' w' : ''}" ${at} data-c="${j}" ${NOFIX}></label>`).join('')}</span>${s.any ? '<div class="hint mut">any order</div>' : ''}`; }
+  return `<input class="t${K.wide ? ' w' : ''}" ${at} data-c="0" ${NOFIX} placeholder="${ph}">${K.live ? `<div class="readas mut small" data-live="${i}"></div>` : ''}`;
+}
+/* Run: what the R console would show */
+function runCode(i) {
+  const s = cur.steps[i], box = $(`#con${i}`), v = $(`#app [data-s="${i}"]`).value; let r; try { r = KT(s).run(s, v); } catch (e) { r = { out: '', error: 'Fusion cannot run this.' }; }
+  box.innerHTML = (r.out ? `<pre class="rout">${escapeHtml(r.out)}</pre>` : '') + (r.svg || []).join('') + (r.error ? `<pre class="rout rerr">${escapeHtml(r.error)}</pre>` : '') + ((r.warn || []).length && !r.error ? `<div class="small mut">Warning: ${escapeHtml(r.warn.join('; '))}</div>` : '') + (r.quiet ? '<div class="small mut">No output: the result is stored. Add a line with its name to look at it.</div>' : '');
+}
 function inputFor(s, i) {
+  const K = KT(s); if (K) return packInput(s, i, K);
   const cells = (n, row) => Array.from({ length: n }, (_, j) => `<input class="cell" data-s="${i}" data-r="${row}" data-c="${j}" autocomplete="off">`).join('');
   switch (s.type) {
     case 'num': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="e.g. -3 or 5/2">`;
     case 'vec': case 'set': case 'eigvec': case 'parallel': return `(${cells(s.ans.length, 0)})`;
     case 'mat': return `<span class="grid">${s.ans.map((r, k) => `<div>${cells(r.length, k)}</div>`).join('')}</span>`;
     case 'basis': case 'spanbasis': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="1, 0, -2; 0, 1, 3"><div class="readas mut small" id="ra${i}"></div>`;
-    case 'choice': return `<span class="choice">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${o}"> ${o}</label>`).join('')}</span>`;
+    case 'choice': return P ? `<span class="choice${s.options.some(o => o.length > 16) ? ' col' : ''}">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${escapeHtml(o)}"> ${escapeHtml(o)}</label>`).join('')}</span>` : `<span class="choice">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${o}"> ${o}</label>`).join('')}</span>`;
   }
 }
 function readAs(v) {
@@ -1188,6 +1217,7 @@ function readAs(v) {
 }
 function readRaw(s, i) {
   if (s.type === 'choice') { const c = $(`input[name=s${i}]:checked`); return c ? c.value : ''; }
+  if (KT(s)) { const v = boxes(i).map(e => e.value.trim()); return !v.some(Boolean) ? '' : KT(s).input === 'cells' ? v.map(x => x.replace(/;/g, ',') || '?').join(' ; ') : v[0]; }
   const rows = {}; $$(`[data-s="${i}"]`).forEach(el => { (rows[el.dataset.r] = rows[el.dataset.r] || [])[+el.dataset.c] = el.value.trim() || '?'; });
   const R = Object.keys(rows).sort((a, b) => a - b).map(k => rows[k]);
   if (s.type === 'num' || s.type === 'basis' || s.type === 'spanbasis') return R[0][0] === '?' ? '' : R[0][0];
@@ -1208,18 +1238,21 @@ function nextQ() {
   $('#phq').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const SS = S; SS.phq = SS.phq || new Set(); SS.phq.add(qn); const it = cur; uncopy(it); if (canRead() && emptySteps(it).length) reading(it, 'busy'); $('#thq').insertAdjacentHTML('beforeend', '<span class="mut">Adding…</span>');
     pend[qn] = Promise.resolve(pend[qn]).then(async () => { const a = (await FusionHub.idb.get(phKey(SS.sid, qn)).catch(() => null)) || []; for (const f of fs.slice(0, Math.max(0, 3 - a.length))) { try { a.push(await FusionHub.shrink(f)); } catch (x) { alert('This file is not a photo Fusion can read. Try a JPG or PNG.'); } } await FusionHub.idb.put(phKey(SS.sid, qn), a); if (!a.length) SS.phq.delete(qn); }).catch(x => { console.error(x); alert('The photo could not be kept on this device. Try again.'); }).then(() => { if (S === SS && S.items.length + 1 === qn) { thq(); fillFromPhoto(it, SS, qn); } }); };
   thq(); FusionHub.idb.get(phKey(S.sid, qn)).then(a => { if (a && a.length && S === S0 && cur === it0 && !it0.rd) { (S.phq = S.phq || new Set()).add(qn); fillFromPhoto(it0, S0, qn); } }).catch(() => {}); // the page was closed after the photo
-  const first = $('#app input.t, #app input.cell'); if (first) first.focus();
+  const first = $('#app input.t, #app input.cell, #app textarea.code'); if (first) first.focus({ preventScroll: true });
+  $$('#app [data-run]').forEach(b => b.onclick = () => runCode(+b.dataset.run));
+  $$('#app textarea.code').forEach(el => { const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight + 2, 64) + 'px'; }; el.oninput = fit; el.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runCode(+el.dataset.s); } }; });
+  $$('#app [data-live]').forEach(d => { const el = d.previousElementSibling, i = +d.dataset.live; el.oninput = () => { d.innerHTML = el.value.trim() ? KT(cur.steps[i]).live(cur.steps[i], el.value) : ''; }; });
   $('#sub').onclick = submit;
   if ($('#stop')) $('#stop').onclick = () => { S.stop(); finish(); };
   $$('#app input.t, #app input.cell').forEach(el => el.onkeydown = e => { if (e.key === 'Enter') submit(); });
-  $$('#app .readas').forEach(d => { const el = d.previousElementSibling; el.oninput = () => { d.innerHTML = readAs(el.value); }; });
+  $$('#app .readas:not([data-live])').forEach(d => { const el = d.previousElementSibling; el.oninput = () => { d.innerHTML = readAs(el.value); }; });
   window.scrollTo(0, 0);
 }
 /* ---------- answers written on paper: read from the photo into the EMPTY boxes; the student looks and submits, the exact check marks the boxes ---------- */
 let canRead = () => !!FusionHub.key(), readWork = b => FusionHub.read(b);
-const boxes = i => $$(`#app [data-s="${i}"]`), emptyRaw = r => r === '' || /\?/.test(r);
+const boxes = i => $$(`#app [data-s="${i}"]`), emptyRaw = (r, i) => r === '' || (KT(cur.steps[i]) && KT(cur.steps[i]).input !== 'cells' ? false : /\?/.test(r));
 const emptySteps = it => it.steps.map((s, i) => i).filter(i => (it.steps[i].type === 'choice' ? !$(`input[name=s${i}]:checked`) : boxes(i).every(e => !e.value.trim())));
-const shapeOf = s => ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
+const shapeOf = s => KT(s) ? opt(KT(s).shape, s) : ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
 function reading(it, state, filled = 0) {
   it.rd = { state, asked: false }; const d = $('#rdn'); if (!d || cur !== it) return; d.className = state === 'busy' ? 'mut' : '';
   d.innerHTML = { busy: 'Reading your picture…', filled: '<b>Copied from your picture. Is it what you wrote?</b> Correct it if needed, then Submit.', none: '<b>No answer found in the picture.</b> Type your answers in the boxes.', fail: '<b>The picture could not be read right now.</b> Type your answers in the boxes.', typed: '' }[state];
@@ -1227,6 +1260,7 @@ function reading(it, state, filled = 0) {
 function putStep(s, i, text) { // true: it fitted and is in the boxes
   if (text == null) return false; const E = boxes(i), num = x => Number.isFinite(F.parseNum(x)), rows = String(text).split(/[;\n]+/).map(r => r.replace(/[()\[\]{}]/g, ' ').trim()).filter(Boolean).map(r => r.split(/[,\s]+/).filter(Boolean)); let v = null;
   if (s.type === 'choice') { const w = String(text).trim().toLowerCase(), o = $$(`input[name=s${i}]`).find(e => e.value.toLowerCase() === w); if (!o) return false; o.checked = true; o.dataset.copy = o.value; return true; }
+  if (KT(s)) { let v = null; const t = String(text).trim(); if (KT(s).input === 'cells') { for (const re of [/\s*[;\n]+\s*/, /\s*,\s+/, /[,\s]+/]) { const a = t.replace(/^[(\[]|[)\]]$/g, '').split(re).filter(Boolean); if (a.length === E.length) { v = a.map(x => x.replace(/^.*[=:]\s*/, '')); break; } } } else if (t) v = [KT(s).input === 'code' ? t : t.replace(/\s*\n\s*/g, ' ')]; if (!v) return false; E.forEach((e, k) => { e.value = v[k]; e.dataset.copy = v[k]; e.classList.add('fromph'); e.dispatchEvent(new Event('input')); }); return true; }
   if (!rows.length || !rows.every(r => r.every(num))) return false;
   if (s.type === 'num') v = rows.length === 1 && rows[0].length === 1 ? rows[0] : null;
   else if (s.type === 'basis' || s.type === 'spanbasis') v = [rows.map(r => r.join(', ')).join('; ')];
@@ -1256,8 +1290,9 @@ function mayGo(raws) { // something is empty: wait for the photo once, and never
 function submit() {
   const raws = cur.steps.map((s, i) => readRaw(s, i));
   if (!mayGo(raws)) return;
+  const stop = cur.steps.map((s, i) => { try { return KT(s) && KT(s).hold ? KT(s).hold(s, raws[i]) : ''; } catch (e) { return ''; } }).find(Boolean); if (stop && !confirm(`${stop}\n\nSubmit anyway?`)) return; // Fusion itself cannot run this: say so before it counts
   const st0 = store.get(), ahead = front(st0, S.sid); if (ahead && ahead.sid === S.sid && ahead.answers.length > S.items.length) { alert('You went on with this at another device. Fusion goes on from there.'); save(h => { front(h, S.sid); }); return start(ahead.go, true); }
-  const secs = Math.round((Date.now() - t0) / 1000); S.answer(cur, raws, secs); persist();
+  const secs = Math.round((Date.now() - t0) / 1000); S.answer(cur, raws, secs); cur.whys = cur.steps.map((x, i) => { try { return !cur.results[i] && KT(x) && KT(x).why ? KT(x).why(x, raws[i]) : ''; } catch (e) { return ''; } }); persist();
   save(h => { const q = front(h, S.sid); if (q && q.answers.length === S.items.length - 1) { q.answers.push(Object.assign({ fam: cur.fam, raws, secs, ph: S.phq && S.phq.has(S.items.length) ? 1 : 0 }, cur.twin ? { tw: 1 } : {})); q.secs = (Date.now() - S.t00) / 1000; } });
   sendWork(cur, S.items.length);
   if (S.feedback === 'each') return feedback(cur);
@@ -1265,7 +1300,7 @@ function submit() {
 }
 async function sendWork(it, n, sid = S.sid, go = S.go) { // her photo of this question, with the question and the exact marks, for a comment on her working
   if (!FusionHub.key()) return; await pend[n]; const ph = (await FusionHub.idb.get(phKey(sid, n)).catch(() => null)) || []; if (!ph.length) return;
-  const ctx = `Question: ${plain(it.html)}\n` + it.steps.map((s, i) => `(${'abcd'[i]}) ${plain(s.label)}\n  her answer: ${it.raws[i] || '(blank)'}  ->  ${it.results[i] ? 'right' : 'not right'}; the right answer: ${plain(rightHtml(s))}`).join('\n') + `\nWorked solution: ${plain(it.sol)}`;
+  const ctx = `Question: ${plain(it.html)}\n` + it.steps.map((s, i) => `(${'abcd'[i]}) ${plain(s.label)}\n  ${P ? 'the answer given' : 'her answer'}: ${it.raws[i] || '(blank)'}  ->  ${it.results[i] ? 'right' : 'not right'}; the right answer: ${plain(rightHtml(s))}`).join('\n') + `\nWorked solution: ${plain(it.sol)}`;
   FusionHub.answer({ sid, mock: go, q: n, text: it.raws.join(' | '), photos: ph, sig: FusionHub.sig(ph), ts: FusionHub.now(), context: ctx, exact: { right: it.results.filter(Boolean).length, of: it.results.length } });
 }
 /* a photo that only this device has, of a question that was submitted on another one: the marker gets it from here */
@@ -1274,11 +1309,11 @@ async function lateWork(items, sid, go) {
   const out = await FusionHub.waiting(sid).catch(() => mine), r = await FusionHub.marks(sid); if (r) for (const k of mine) if (!out.includes(k) && !(r.marks[k] || {}).photos) await sendWork(items[k - 1], k, sid, go);
 }
 const lateOf = r => { if (r && canLook(r)) lateWork(r.items.map((_, n) => itemOf(r, n)), sidOf(r), r.kind).catch(console.error); };
-const rightHtml = s => { let x = null; try { x = F.answerHtml(s); } catch (e) {} return x == null ? escapeHtml(s.answerKey || '') : x; };
+const rightHtml = s => { let x = null; try { x = P && s.type === 'choice' ? escapeHtml(s.ans) : F.answerHtml(s); } catch (e) {} return x == null ? escapeHtml(s.answerKey || '') : x; };
 /* a finished mock or round from her saved sessions, to look at it again (comments on her working can come later) */
 function itemOf(r, n) {
   const it = r.items[n], mk = NAMES.indexOf(r.kind) >= 0 ? MOCKS[NAMES.indexOf(r.kind)][n] : null, m = mk && mk.fam === it.fam ? mk : null;
-  return { fam: it.fam, topic: it.topic, html: it.html || (m ? m.html : ''), sol: it.sol || (m ? m.sol : ''), raws: it.steps.map(s => s.answer || ''), results: it.steps.map(s => !!s.right),
+  return { fam: it.fam, topic: it.topic, html: it.html || (m ? m.html : ''), sol: it.sol || (m ? m.sol : ''), raws: it.steps.map(s => s.answer || ''), results: it.steps.map(s => !!s.right), whys: it.steps.map(s => s.why || ''),
     steps: it.steps.map((s, k) => ({ ...(specOf(r, n, k) || {}), answerKey: s.answerKey, label: (it.labels || [])[k] || (m && m.steps[k] ? m.steps[k].label : '') })) };
 }
 const canLook = r => r.items && r.items.length && itemOf(r, 0).html, sidOf = r => r.sid || `${r.anon || anonId()}-${r.kind}-${String(r.finished).slice(0, 19)}`.replace(/[^A-Za-z0-9_-]/g, '-');
@@ -1308,8 +1343,8 @@ function review(it, k) {
   return `<div class="card"><div class="eyebrow">Question ${k} · ${F.TOPICS[it.topic]} · ${it.results.filter(Boolean).length}/${it.results.length} right</div>
     <div class="qtext">${it.html}</div>
     ${it.steps.map((s, i) => `<div class="step"><div class="q">(${'abcd'[i]}) ${s.label}</div>
-      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;<span class="mut">you: ${escapeHtml(it.raws[i] || '(blank)')}</span>
-      ${it.results[i] ? '' : `<div>Answer: ${rightHtml(s)}</div>`}</div></div>`).join('')}
+      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;${it.raws[i] && KT(s) && KT(s).input === 'code' ? `<pre class="rcode mine">${escapeHtml(it.raws[i])}</pre>` : `<span class="mut">you: ${escapeHtml(it.raws[i] || '(blank)')}</span>`}
+      ${it.results[i] ? '' : `${(it.whys || [])[i] ? `<div class="why">${escapeHtml(it.whys[i])}</div>` : ''}<div>Answer: ${rightHtml(s)}</div>`}</div></div>`).join('')}
     <div class="sol"><b>Worked solution.</b> ${it.sol}</div><div class="wnote" data-wn="${k}"></div><div class="thq" data-ph="${k}"></div><div class="noprint" data-ap="${k}"></div></div>`;
 }
 function feedback(it) {
@@ -1328,11 +1363,11 @@ function finish() {
   clearInterval(tick);
   if (!S.items.length) { save(throwAway); return home(); } playing = false;
   const sum = S.summary(), h0 = store.get(), right = S.items.reduce((s, it) => s + it.results.filter(Boolean).length, 0), steps = S.items.reduce((s, it) => s + it.results.length, 0);
-  const record = { app: 'fusion-linalg', version: F.VERSION, anon: anonId(), consent: h0.consent ?? null, kind: S.go, through: S.through,
+  const record = { app: P ? P.app : 'fusion-linalg', version: F.VERSION, anon: anonId(), consent: h0.consent ?? null, kind: S.go, through: S.through,
     started: startedAt, finished: new Date().toISOString(), profile: S.profile(), grade: sum.mid, lo: sum.lo, hi: sum.hi, pass: sum.pass,
     items: S.items.map(it => ({ fam: it.fam, topic: it.topic, secs: it.secs, feel: it.feel || null, thetaAtSelect: +it.thetaAtSelect.toFixed(3),
       html: it.html, labels: it.steps.map(s => s.label), sol: it.sol,
-      steps: it.steps.map((s, i) => ({ key: s.key, type: s.type, b: +s.b.toFixed(3), c: s.c, right: it.results[i], answer: it.raws[i], answerKey: F.keyOf(s), spec: { G: s.G, A: s.A, dim: s.dim, lam: s.lam, ans: s.ans } })) })) };
+      steps: it.steps.map((s, i) => ({ key: s.key, type: s.type, b: +s.b.toFixed(3), c: s.c, right: it.results[i], answer: it.raws[i], answerKey: F.keyOf(s), ...((it.whys || [])[i] ? { why: it.whys[i] } : {}), spec: P ? Object.fromEntries(['ans', 'dp', 'tol', 'names', 'any', 'show', 'args', 'k', 'ref', 'vars'].filter(q => s[q] !== undefined).map(q => [q, s[q]])) : { G: s.G, A: s.A, dim: s.dim, lam: s.lam, ans: s.ans } })) })) };
   record.sid = S.sid; const ip0 = (front(h0, S.sid) || { answers: [] }).answers, withPh = new Set([...ip0.map((a, i) => (a.ph ? i + 1 : 0)).filter(Boolean), ...(S.phq || [])]); record.photoQs = [...withPh];
   save(h => { if (front(h, S.sid)) delete h.inprog; front(h); h.sessions = FusionMerge.put(h.sessions || [], record); if (S.go !== 'live') { h.mocks = h.mocks || {}; h.mocks[S.go] = { date: record.finished, right, steps }; } });
   const rows = Object.entries(sum.topics).filter(([, T]) => T.n).sort((a, b) => a[1].mastery - b[1].mastery);
@@ -1340,7 +1375,7 @@ function finish() {
   const famsSeen = [...new Set(S.items.map(it => it.fam))].map(id => F.BANK.find(f => f.id === id));
   const learned = famsSeen.map(f => { const ks = Object.keys(S.shadow).filter(k => k.startsWith(f.id + ':')), m = a => ks.reduce((s, k) => s + S.shadow[k][a], 0) / ks.length;
     const d = m('mu') - m('mu0'); return `<tr><td>${f.name}</td><td>${ks.reduce((s, k) => s + S.shadow[k].n, 0)}</td><td>${d > 0.3 ? 'harder than rated' : d < -0.3 ? 'easier than rated' : 'about as rated'} (${(d >= 0 ? '+' : '') + d.toFixed(2)})</td></tr>`; }).join('');
-  const photoCard = FusionHub.key() ? '' : S.go === 'live' ? '' : `<div class="card noprint"><h2>Send mock ${S.go} to ${TUTOR}</h2>
+  const photoCard = FusionHub.key() || P ? '' : S.go === 'live' ? '' : `<div class="card noprint"><h2>Send mock ${S.go} to ${TUTOR}</h2>
     <div>Add pictures of your written work, then send. Your typed answers are graded below already.</div>
     <div class="row"><label class="phbtn">${CAM}Add pictures<input type="file" id="ph" accept="image/*" multiple style="display:none"></label><span class="mut" id="phn"></span></div>
     <div class="thumbs" id="thumbs"></div>
@@ -1352,9 +1387,9 @@ function finish() {
     <table class="tp" style="margin-top:18px"><tr><th>Topic</th><th>This session</th><th colspan="2">Chance to get a step right</th></tr>
     ${rows.map(([t, T]) => `<tr><td>${F.TOPICS[t]}</td><td>${T.ok}/${T.n}</td><td style="width:30%"><div class="meter"><i style="width:${pct(T.mastery)}"></i></div></td><td class="lvl">${pct(T.mastery)} · ${level(T.mastery)}</td></tr>`).join('')}</table>
     <p><b>Study next:</b> ${weak.length ? weak.map(([t]) => `${F.TOPICS[t]} (${TOPIC_LESSON[t]})`).join('; ') : 'nothing urgent: keep going with Fusion live'}.</p>
-    <div class="row noprint">${S.go === 'live' ? `<button id="more">Another live round</button>${FusionHub.key() ? '' : `<button class="ghost" id="exp">Send to ${TUTOR}</button>`}` : ''}<button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div>
+    <div class="row noprint">${S.go === 'live' ? `<button id="more">Another live round</button>${FusionHub.key() || P ? '' : `<button class="ghost" id="exp">Send to ${TUTOR}</button>`}` : ''}<button class="ghost" id="again">Back to start</button><button class="ghost" onclick="print()">Print</button></div>
     <details class="foot noprint" style="margin-top:14px"><summary>What Fusion learned about the questions (for ${TUTOR})</summary>
-      <p>Per question type: how many steps answered so far and how hard it turned out compared with my rating. From one student this still mixes up how hard a question is with how strong she is in that topic, so it is recorded but not yet used to measure her; pooled over many students it becomes the calibration.</p>
+      <p>Per question type: how many steps answered so far and how hard it turned out compared with my rating. From one student this still mixes up how hard a question is with how strong the student is in that topic, so it is recorded but not yet used for the grade; pooled over many students it becomes the calibration.</p>
       <table class="tp"><tr><th>Question type</th><th>Steps answered</th><th>Difficulty</th></tr>${learned}</table></details></div>
     <h2 style="margin-top:22px">Your answers and the worked solutions</h2>` + S.items.map((it, k) => review(it, k + 1)).join('');
   $('#again').onclick = home;
@@ -1373,8 +1408,8 @@ function printMock(k, withKey) {
   document.title = `Fusion mock${which.length > 1 ? 's A and B' : ' ' + NAMES[which[0]]}`;
   $('#app').innerHTML = which.map((i, w) => { const items = MOCKS[i];
     return `<h1${w ? ' class="pb"' : ''}>Mock exam ${NAMES[i]}</h1>
-    <div class="mut">Linear Algebra · lessons 1 to ${F.MOCK_THROUGH} · written for you by Fusion · ${items.length} questions · no calculator · show your reasoning.<br>
-    Time yourself: about 90 minutes.${withKey ? ' Answers and worked solutions start after the last question.' : ' Write the question numbers on your paper.'}</div>` +
+    <div class="mut">${U ? `${U.printed} · written by Fusion.<br>` : `Linear Algebra · lessons 1 to ${F.MOCK_THROUGH} · written for you by Fusion · ${items.length} questions · no calculator · show your reasoning.<br>
+    Time yourself: about 90 minutes.`}${withKey ? ' Answers and worked solutions start after the last question.' : ' Write the question numbers on your paper.'}</div>` +
     items.map((it, q) => `<div class="card"><b>Question ${q + 1}</b> <span class="mut small">· ${F.TOPICS[it.topic]}</span>
       <div class="qtext">${it.html}</div>${it.steps.map((s, j) => `<div class="step"><div class="q">(${'abcd'[j]}) ${s.label}</div><div class="space"></div></div>`).join('')}</div>`).join('') +
     (withKey ? `<h1 class="pb">Answers and worked solutions · mock ${NAMES[i]}</h1>` +
@@ -1389,6 +1424,120 @@ FusionHub.start({ get: () => store.get(), set: v => store.set(v) || full(), chan
   const r = (h.sessions || []).find(x => x.sid === S.sid); if (r || (h.gone || []).includes(S.sid)) { home(); lateOf(r); } } });
 if (FusionHub.key()) setTimeout(() => (store.get().sessions || []).filter(r => Date.now() - Date.parse(r.finished) < 3 * 864e5).slice(-3).forEach(lateOf), 5000);
 if (qs.get('print')) printMock(String(qs.get('print')).toUpperCase(), qs.get('key') !== '0'); else home();
+</script>
+<script>window.FUSION_EVIDENCE = {"topics": [{"id": "testing", "claim": "Testing yourself beats rereading", "short": "Pulling an answer out of your memory makes it last longer than reading it once more.", "app": "You study by answering exam-style questions, each with new numbers, so you have to think instead of recognise.", "studies": [{"by": "Roediger & Karpicke", "year": 2006, "apa": "Roediger, H. L., III, & Karpicke, J. D. (2006). Test-enhanced learning: Taking memory tests improves long-term retention. <i>Psychological Science, 17<\/i>(3), 249–255. https://doi.org/10.1111/j.1467-9280.2006.01693.x", "doi": "10.1111/j.1467-9280.2006.01693.x", "free": "https://learninglab.psych.purdue.edu/downloads/2006/2006_Roediger_Karpicke_PsychSci.pdf", "found": "In the second experiment, 180 university students learned a text: some studied it in four periods, others studied it once and then recalled it three times from memory. A week later the recall group remembered 61% and the restudy group 40%. On a test after five minutes it was the other way round (71% against 83%), so rereading wins only when the test is right away.", "fusion": "In Fusion: you answer from memory instead of rereading, although this study tested the content of a text and not calculations.", "kind": "experiment"}, {"by": "Karpicke & Blunt", "year": 2011, "apa": "Karpicke, J. D., & Blunt, J. R. (2011). Retrieval practice produces more learning than elaborative studying with concept mapping. <i>Science, 331<\/i>(6018), 772–775. https://doi.org/10.1126/science.1199327", "doi": "10.1126/science.1199327", "free": "https://learninglab.psych.purdue.edu/downloads/2011/2011_Karpicke_Blunt_Science.pdf", "found": "80 university students studied a science text in one of four ways; drawing a concept map and recalling the text from memory took the same total time. A week later the recall group scored 67% and the concept map group 45%, on questions about facts and questions that needed reasoning. In a second experiment with 120 students, 84% did better after recalling than after drawing a map.", "fusion": "In Fusion: you have to produce the answer yourself instead of working with your notes open, although this study used short science texts and not exam problems.", "kind": "experiment"}, {"by": "Adesope et al.", "year": 2017, "apa": "Adesope, O. O., Trevisan, D. A., & Sundararajan, N. (2017). Rethinking the use of tests: A meta-analysis of practice testing. <i>Review of Educational Research, 87<\/i>(3), 659–701. https://doi.org/10.3102/0034654316689306", "doi": "10.3102/0034654316689306", "free": null, "found": "This review combined 272 comparisons from 118 articles with 15,427 learners. Taking a practice test beat restudying by a medium amount (effect size 0.51) and beat doing nothing or an unrelated task by more (0.93). Practice tests helped with feedback (0.63) and also without it (0.60).", "fusion": "In Fusion: the practice questions are the study session itself, not only a check at the end.", "kind": "meta-analysis"}, {"by": "Yang et al.", "year": 2021, "apa": "Yang, C., Luo, L., Vadillo, M. A., Yu, R., & Shanks, D. R. (2021). Testing (quizzing) boosts classroom learning: A systematic and meta-analytic review. <i>Psychological Bulletin, 147<\/i>(4), 399–435. https://doi.org/10.1037/bul0000309", "doi": "10.1037/bul0000309", "free": null, "found": "This review brought together 222 studies done in real classes, with 48,478 students. Quizzes raised results by a medium amount (effect size 0.50). How much they helped depended, among other things, on feedback, on how often a quiz was repeated and on what the other students did instead.", "fusion": "In Fusion: short rounds of questions with the right answer after each one work like regular class quizzes, but practising alone in an app is not exactly the same setting.", "kind": "meta-analysis"}]}, {"id": "mistakes", "claim": "Getting it wrong first helps, if you see the right answer", "short": "A wrong try often helps you remember the right answer, as long as you get to see it.", "app": "After a wrong answer you see the worked solution at once, and the question returns later with new numbers.", "studies": [{"by": "Kornell et al.", "year": 2009, "apa": "Kornell, N., Hays, M. J., & Bjork, R. A. (2009). Unsuccessful retrieval attempts enhance subsequent learning. <i>Journal of Experimental Psychology: Learning, Memory, and Cognition, 35<\/i>(4), 989–998. https://doi.org/10.1037/a0015729", "doi": "10.1037/a0015729", "free": null, "found": "Six experiments with 15 to 84 university students each used made-up trivia or word pairs, where the first guess was almost always wrong. In one of them, 30 students tested about a day and a half later remembered 47% of the items they had first tried to guess and 35% of the items they had only read, with equal time for both. In one of the six experiments guessing gave no advantage.", "fusion": "In Fusion: make a real attempt at every question, because the solution follows right after it; this study tested memory for words and facts, not calculations.", "kind": "experiment"}, {"by": "Butterfield & Metcalfe", "year": 2001, "apa": "Butterfield, B., & Metcalfe, J. (2001). Errors committed with high confidence are hypercorrected. <i>Journal of Experimental Psychology: Learning, Memory, and Cognition, 27<\/i>(6), 1491–1494. https://doi.org/10.1037/0278-7393.27.6.1491", "doi": "10.1037/0278-7393.27.6.1491", "free": null, "found": "People answered questions, said how sure they were, saw the right answer and were tested again. The mistakes they had been most sure about were the most likely to be corrected on the second test. This was the opposite of what the authors had expected.", "fusion": "In Fusion: a confident mistake is worth a careful look at the solution, because this is the kind that people fix best; the study was a memory experiment, not a course.", "kind": "experiment"}, {"by": "Metcalfe", "year": 2017, "apa": "Metcalfe, J. (2017). Learning from errors. <i>Annual Review of Psychology, 68<\/i>(1), 465–489. https://doi.org/10.1146/annurev-psych-010416-044022", "doi": "10.1146/annurev-psych-010416-044022", "free": "https://files.eric.ed.gov/fulltext/ED574569.pdf", "found": "This review of the research concludes that making mistakes helps learning when the right answer follows, and that looking at the reasoning behind the mistake is crucial. Only hearing right or wrong brings almost no benefit. A blind guess does not seem to help either: the try has to be at least partly informed.", "fusion": "In Fusion: after a mistake you see the worked solution and not only a red cross, so read where your own reasoning went another way.", "kind": "review"}, {"by": "Metcalfe et al.", "year": 2025, "apa": "Metcalfe, J., Xu, J., Vuorre, M., Siegler, R., Wiliam, D., & Bjork, R. A. (2025). Learning from errors versus explicit instruction in preparation for a test that counts. <i>British Journal of Educational Psychology, 95<\/i>(1), 11–25. https://doi.org/10.1111/bjep.12651", "doi": "10.1111/bjep.12651", "free": null, "found": "Over two years, two groups of about 88 students each prepared for the New York State algebra exam in one of two ways: teachers explained in all 8 sessions, or students took mini tests in 4 sessions and teachers worked through their mistakes in the other 4. For the time the teachers spent teaching, working on mistakes gave faster learning. The gain was not the same with every teacher, and talking actively about why something was wrong helped more than just going through the correct solution.", "fusion": "In Fusion: you also take short tests first and then work on your own mistakes, but without a teacher you have to ask yourself why the step was wrong.", "kind": "classroom study"}]}, {"id": "spacing", "claim": "Coming back later beats cramming", "short": "The same amount of practice lasts longer when you spread it out than when you cram it.", "app": "A question you missed returns a couple of questions later and again in later rounds, always with new numbers.", "studies": [{"by": "Cepeda et al.", "year": 2006, "apa": "Cepeda, N. J., Pashler, H., Vul, E., Wixted, J. T., & Rohrer, D. (2006). Distributed practice in verbal recall tasks: A review and quantitative synthesis. <i>Psychological Bulletin, 132<\/i>(3), 354–380. https://doi.org/10.1037/0033-2909.132.3.354", "doi": "10.1037/0033-2909.132.3.354", "free": "https://www.yorku.ca/ncepeda/publications/CPVWR2006.pdf", "found": "This review collected 317 experiments on remembering verbal material, such as word lists and paragraphs. Across 271 comparisons, people remembered 47% after spread-out study and 37% after studying in one go. Only 12 of the 271 comparisons showed no benefit or a disadvantage.", "fusion": "In Fusion: a missed question does not come back straight away but after other questions, and again in later rounds; this review was about remembering words, not solving problems.", "kind": "meta-analysis"}, {"by": "Cepeda et al.", "year": 2008, "apa": "Cepeda, N. J., Vul, E., Rohrer, D., Wixted, J. T., & Pashler, H. (2008). Spacing effects in learning: A temporal ridgeline of optimal retention. <i>Psychological Science, 19<\/i>(11), 1095–1102. https://doi.org/10.1111/j.1467-9280.2008.02209.x", "doi": "10.1111/j.1467-9280.2008.02209.x", "free": "https://files.eric.ed.gov/fulltext/ED505660.pdf", "found": "More than 1,350 people learned a set of little-known facts, reviewed them after a gap of up to 3.5 months and took a test up to a year later. With the best gap they recalled 64% more than with no gap. The best gap grew with the time to the test: about 20 to 40% of the wait for a test after a week, and about 5 to 10% for a test after a year.", "fusion": "In Fusion: come back on different days, because the gap inside one round is much shorter than the gaps that worked best in this study.", "kind": "experiment"}, {"by": "Rohrer & Taylor", "year": 2006, "apa": "Rohrer, D., & Taylor, K. (2006). The effects of overlearning and distributed practise on the retention of mathematics knowledge. <i>Applied Cognitive Psychology, 20<\/i>(9), 1209–1224. https://doi.org/10.1002/acp.1266", "doi": "10.1002/acp.1266", "free": "https://files.eric.ed.gov/fulltext/ED505642.pdf", "found": "In the first experiment, 116 university students learned to count in how many orders letters can be placed, and did 10 practice problems in one session or split over two sessions a week apart. Four weeks later the split group got 64% right and the one-session group 32%. On a test after only one week there was no reliable difference.", "fusion": "In Fusion: later rounds bring the same kind of question back with new numbers, which matters most when the exam is still weeks away.", "kind": "experiment"}, {"by": "Murray et al.", "year": 2025, "apa": "Murray, E., Horner, A. J., & Göbel, S. M. (2025). A meta-analytic review of the effectiveness of spacing and retrieval practice for mathematics learning. <i>Educational Psychology Review, 37<\/i>(3), Article 75. https://doi.org/10.1007/s10648-025-10035-1", "doi": "10.1007/s10648-025-10035-1", "free": "https://eprints.whiterose.ac.uk/id/eprint/229807/", "found": "This review looked only at maths: 27 studies compared spread-out practice with practice in one go. Spreading out helped by a small to medium amount (effect size 0.28), and slightly less in real courses (0.24). The same review found only 7 studies that compared testing with restudying in maths, and no reliable effect there.", "fusion": "In Fusion: expect a modest gain from spacing in maths, so it adds to good practice and does not replace it.", "kind": "meta-analysis"}]}, {"id": "mixing", "claim": "Mixed topics beat one topic at a time", "short": "Mixing makes you work out which method fits, and that is what an exam asks for.", "app": "One round mixes several topics, so you have to choose the method yourself every time.", "studies": [{"by": "Rohrer & Taylor", "year": 2007, "apa": "Rohrer, D., & Taylor, K. (2007). The shuffling of mathematics problems improves learning. <i>Instructional Science, 35<\/i>(6), 481–498. https://doi.org/10.1007/s11251-007-9015-8", "doi": "10.1007/s11251-007-9015-8", "free": null, "found": "In the second experiment, 18 university students learned to find the volume of four unusual shapes and practised the problems either mixed or sorted by shape. During practice the sorted group did better (89% against 60%), but a week later the mixed group scored 63% and the sorted group 20%. The group was very small, so trust the direction more than the exact numbers.", "fusion": "In Fusion: a mixed round can feel harder than one topic at a time, and lower scores during practice do not mean you learn less.", "kind": "experiment"}, {"by": "Taylor & Rohrer", "year": 2010, "apa": "Taylor, K., & Rohrer, D. (2010). The effects of interleaved practice. <i>Applied Cognitive Psychology, 24<\/i>(6), 837–848. https://doi.org/10.1002/acp.1598", "doi": "10.1002/acp.1598", "free": null, "found": "24 children of 10 or 11 years old practised four kinds of maths problems, mixed or sorted, with the same time gaps in both groups. A day later the mixed group got 77% right and the sorted group 38%, although the mixed group had done worse during practice. The mistakes suggest that mixing helped them to match each problem with the right method.", "fusion": "In Fusion: a round does not tell you in advance which method comes next, so you practise choosing it; this study was small and used a test one day later.", "kind": "experiment"}, {"by": "Rohrer et al.", "year": 2020, "apa": "Rohrer, D., Dedrick, R. F., Hartwig, M. K., & Cheung, C.-N. (2020). A randomized controlled trial of interleaved mathematics practice. <i>Journal of Educational Psychology, 112<\/i>(1), 40–52. https://doi.org/10.1037/edu0000367", "doi": "10.1037/edu0000367", "free": "https://files.eric.ed.gov/fulltext/ED595322.pdf", "found": "54 seventh-grade maths classes in the United States (787 students) did practice sheets for four months, either mostly mixed or mostly one topic at a time. On a surprise test a month after a last review sheet, the mixed classes scored 61% and the other classes 38%. The teachers said that the mixed sheets took more time, which may explain part of the difference.", "fusion": "In Fusion: mixed rounds may take you a little longer than sorted ones, so plan the time for them.", "kind": "classroom study"}, {"by": "Brunmair & Richter", "year": 2019, "apa": "Brunmair, M., & Richter, T. (2019). Similarity matters: A meta-analysis of interleaved learning and its moderators. <i>Psychological Bulletin, 145<\/i>(11), 1029–1052. https://doi.org/10.1037/bul0000209", "doi": "10.1037/bul0000209", "free": null, "found": "This review combined 59 studies. Mixing helped by a medium amount overall (effect size 0.42) and by a smaller amount for maths tasks (0.34). It worked best when the categories look alike, and for learning words it was better not to mix.", "fusion": "In Fusion: mixing should help most between question types that look alike but need a different method.", "kind": "meta-analysis"}]}, {"id": "level", "claim": "Questions at your level teach the most", "short": "Questions that are far too easy or far too hard teach you less than ones in between.", "app": "Two mock exams measure your starting level, and then each next question is picked to fit it.", "studies": [{"by": "Heitmann et al.", "year": 2018, "apa": "Heitmann, S., Grund, A., Berthold, K., Fries, S., & Roelle, J. (2018). Testing is more desirable when it is adaptive and still desirable when compared to note-taking. <i>Frontiers in Psychology, 9<\/i>, Article 2596. https://doi.org/10.3389/fpsyg.2018.02596", "doi": "10.3389/fpsyg.2018.02596", "free": "https://www.frontiersin.org/articles/10.3389/fpsyg.2018.02596/full", "found": "200 university students watched an online lecture and then practised; one group got questions that became easier or harder depending on their answers, another got a fixed series from simple to complex. A week later the group with fitted questions scored 41% on the test and the group with the fixed series 35%. The gain was there only for content they had practised, not for the rest of the lecture.", "fusion": "In Fusion: the next question also depends on how you did so far, but it is picked with a statistical model (item response theory) instead of the simple rule in this study.", "kind": "experiment"}, {"by": "Jansen et al.", "year": 2013, "apa": "Jansen, B. R. J., Louwerse, J., Straatemeier, M., Van der Ven, S. H. G., Klinkenberg, S., & Van der Maas, H. L. J. (2013). The influence of experiencing success in math on math anxiety, perceived math competence, and math performance. <i>Learning and Individual Differences, 24<\/i>, 190–197. https://doi.org/10.1016/j.lindif.2012.12.014", "doi": "10.1016/j.lindif.2012.12.014", "free": null, "found": "207 children (grades 3 to 6) either practised maths for six weeks with a program that fitted the difficulty to each child's level, or were in a control group. Maths scores improved only in the groups that used the program. The higher the chance of success the program was set to, the more problems the children tried and the more they improved.", "fusion": "In Fusion: questions fit your level so that you get enough of them right to keep going, because the authors think that success led to more practice, and more practice to better scores.", "kind": "experiment"}, {"by": "Ma et al.", "year": 2014, "apa": "Ma, W., Adesope, O. O., Nesbit, J. C., & Liu, Q. (2014). Intelligent tutoring systems and learning outcomes: A meta-analysis. <i>Journal of Educational Psychology, 106<\/i>(4), 901–918. https://doi.org/10.1037/a0037123", "doi": "10.1037/a0037123", "free": null, "found": "This review combined 107 comparisons with 14,321 learners, about computer tutors that build a picture of what each student knows and adapt to it. Students learned more with them than in large classes led by a teacher (effect size 0.42) or with a textbook or workbook (0.35), and about as much as with a human tutor one to one. Such tutors do more than choose the level, so the gain cannot be credited to the level alone.", "fusion": "In Fusion: the app also keeps an estimate of your level and uses it to choose your next question, but it is simpler than many of the tutors in this review.", "kind": "meta-analysis"}, {"by": "Wilson et al.", "year": 2019, "apa": "Wilson, R. C., Shenhav, A., Straccia, M., & Cohen, J. D. (2019). The eighty five percent rule for optimal learning. <i>Nature Communications, 10<\/i>(1), Article 4646. https://doi.org/10.1038/s41467-019-12552-4", "doi": "10.1038/s41467-019-12552-4", "free": "https://www.nature.com/articles/s41467-019-12552-4", "found": "This is mathematics and computer simulation, not a study with students: the authors worked out how hard practice should be for learning machines that sort things into two groups. These machines learned fastest when about 85% of their answers were right and about 15% wrong. Nobody has shown here that the same number holds for students who solve exam questions.", "fusion": "In Fusion: we take only the general idea from it, that some mistakes are useful and too many are not, and 85% is not a promise.", "kind": "simulation"}]}, {"id": "feedback", "claim": "Feedback on your steps, right away", "short": "An explanation of where your steps go wrong helps far more than only right or wrong.", "app": "You see right or wrong plus the worked solution at once, and a photo of your work gets step-by-step feedback.", "studies": [{"by": "Van der Kleij et al.", "year": 2015, "apa": "Van der Kleij, F. M., Feskens, R. C. W., & Eggen, T. J. H. M. (2015). Effects of feedback in a computer-based learning environment on students' learning outcomes: A meta-analysis. <i>Review of Educational Research, 85<\/i>(4), 475–511. https://doi.org/10.3102/0034654314564881", "doi": "10.3102/0034654314564881", "free": null, "found": "This review of 40 studies looked at the feedback computers give after each question. An explanation helped much more (effect size 0.49) than showing the right answer (0.32) or only saying right or wrong (0.05), and the effects were larger in maths than in science, social science or languages. Later feedback had smaller effects on average, but the studies could not show clearly which timing is best for which kind of learning.", "fusion": "In Fusion: you get the worked solution after every answer and not only right or wrong.", "kind": "meta-analysis"}, {"by": "VanLehn", "year": 2011, "apa": "VanLehn, K. (2011). The relative effectiveness of human tutoring, intelligent tutoring systems, and other tutoring systems. <i>Educational Psychologist, 46<\/i>(4), 197–221. https://doi.org/10.1080/00461520.2011.611369", "doi": "10.1080/00461520.2011.611369", "free": null, "found": "This review compared tutoring by people and by computers with no tutoring. Programs that react to each step of a solution helped much more (effect size 0.76) than programs that only check the final answer (0.31), and almost as much as a human tutor (0.79). Only two studies compared the two kinds of program directly, with a difference of 0.40.", "fusion": "In Fusion: upload a photo of your written work and you get feedback on the steps, though only after you finish, while many of these programs react as you work.", "kind": "review"}, {"by": "Wisniewski et al.", "year": 2020, "apa": "Wisniewski, B., Zierer, K., & Hattie, J. (2020). The power of feedback revisited: A meta-analysis of educational feedback research. <i>Frontiers in Psychology, 10<\/i>, Article 3087. https://doi.org/10.3389/fpsyg.2019.03087", "doi": "10.3389/fpsyg.2019.03087", "free": "https://www.frontiersin.org/articles/10.3389/fpsyg.2019.03087/full", "found": "This review combined 435 studies with more than 61,000 learners and found a medium effect of feedback on average (effect size 0.48). Feedback with a lot of information, about the task, the method and how to steer your own work, did best (0.99), while rewards and punishments did little (0.24). About 17% of the effects were negative, so feedback does not always help.", "fusion": "In Fusion: the feedback is about your steps and the method, not about points or praise alone.", "kind": "meta-analysis"}, {"by": "Shute", "year": 2008, "apa": "Shute, V. J. (2008). Focus on formative feedback. <i>Review of Educational Research, 78<\/i>(1), 153–189. https://doi.org/10.3102/0034654307313795", "doi": "10.3102/0034654307313795", "free": "https://myweb.fsu.edu/vshute/pdf/shute%202008_b.pdf", "found": "This review sums up when feedback helps you learn: it should be specific, supportive, on time and about the work, not about the person. The results on timing are mixed. Feedback right away seems more efficient for procedures such as maths and programming, while later feedback may be better for using what you learned in new situations.", "fusion": "In Fusion: feedback comes right away because most exam questions here are step-by-step procedures, and the later rounds test whether you can do it again without help.", "kind": "review"}]}, {"id": "examples", "claim": "A worked solution, then try one yourself", "short": "When a method is new, seeing it solved step by step helps more than struggling alone.", "app": "Each question ends with the worked solution, and a missed question returns with new numbers for you to solve.", "studies": [{"by": "Sweller & Cooper", "year": 1985, "apa": "Sweller, J., & Cooper, G. A. (1985). The use of worked examples as a substitute for problem solving in learning algebra. <i>Cognition and Instruction, 2<\/i>(1), 59–89. https://doi.org/10.1207/s1532690xci0201_3", "doi": "10.1207/s1532690xci0201_3", "free": null, "found": "Four of the five experiments in this paper compared studying worked examples with solving ordinary algebra problems. The worked examples took much less time, and afterwards students solved similar problems faster and with fewer mistakes. The gain was there only for problems with the same structure as the examples.", "fusion": "In Fusion: the question that comes back has new numbers but the same structure as the solution you just read, which is where this study found the gain.", "kind": "experiment"}, {"by": "van Gog et al.", "year": 2011, "apa": "van Gog, T., Kester, L., & Paas, F. (2011). Effects of worked examples, example-problem, and problem-example pairs on novices' learning. <i>Contemporary Educational Psychology, 36<\/i>(3), 212–218. https://doi.org/10.1016/j.cedpsych.2010.10.004", "doi": "10.1016/j.cedpsych.2010.10.004", "free": "https://research.ou.nl/ws/files/1026339/Van%20Gog_%20Kester%20_%20Paas%20-%20CEDPSYCH%202010.pdf", "found": "103 Dutch school students of about 16 learned to find faults in electrical circuits. Those who studied a worked example and then solved a problem scored 4.7 out of 8 on the test; those who tried a problem first and then saw the example scored 2.5, no better than students who only solved problems (2.7). Only studying examples worked as well as example and then problem.", "fusion": "In Fusion: if a topic is completely new to you, study a worked solution first and then solve the next version, because for these beginners trying first did not help.", "kind": "experiment"}, {"by": "Atkinson et al.", "year": 2000, "apa": "Atkinson, R. K., Derry, S. J., Renkl, A., & Wortham, D. (2000). Learning from examples: Instructional principles from the worked examples research. <i>Review of Educational Research, 70<\/i>(2), 181–214. https://doi.org/10.3102/00346543070002181", "doi": "10.3102/00346543070002181", "free": null, "found": "This review turns the research on worked examples into advice for teaching. Use more than one example for each type of problem, put each example close to a matching problem to solve, and get students to explain the steps to themselves. Worked examples belong to the early stages of learning a skill.", "fusion": "In Fusion: after the worked solution of a question you missed, a matching question with new numbers follows, which is the pairing this review recommends.", "kind": "review"}, {"by": "Barbieri et al.", "year": 2023, "apa": "Barbieri, C. A., Miller-Cotto, D., Clerjuste, S. N., & Chawla, K. (2023). A meta-analysis of the worked examples effect on mathematics performance. <i>Educational Psychology Review, 35<\/i>(1), Article 11. https://doi.org/10.1007/s10648-023-09745-1", "doi": "10.1007/s10648-023-09745-1", "free": null, "found": "This review combined 55 studies on maths, from primary school to higher education. Worked examples improved maths results by a medium amount (effect size 0.48), both when learning something new and when practising. Correct examples alone worked better than sets with wrong examples, and extra prompts to explain the steps made the gain smaller.", "fusion": "In Fusion: you always see one correct solution, step by step, without extra tasks around it.", "kind": "meta-analysis"}]}, {"id": "typing", "claim": "Producing the answer usually beats picking it", "short": "Working out an answer yourself takes more effort than recognising it, and usually leaves more behind.", "app": "You type your own answer wherever possible, instead of choosing one from a list.", "studies": [{"by": "Kang et al.", "year": 2007, "apa": "Kang, S. H. K., McDermott, K. B., & Roediger, H. L., III. (2007). Test format and corrective feedback modify the effect of testing on long-term retention. <i>European Journal of Cognitive Psychology, 19<\/i>(4/5), 528–558. https://doi.org/10.1080/09541440601056620", "doi": "10.1080/09541440601056620", "free": null, "found": "In each of two experiments, 48 university students read short journal papers, answered short-answer or multiple-choice questions, and took a final test three days later. With feedback, short-answer practice did best on the final multiple-choice questions (94% against 87% after multiple-choice practice); on the final short-answer questions the gap was too small to be sure (57% against 53%). Without feedback it was the other way round, and multiple-choice practice did better.", "fusion": "In Fusion: you type the answer and always get feedback, which is the combination that worked best here.", "kind": "experiment"}, {"by": "McDaniel et al.", "year": 2007, "apa": "McDaniel, M. A., Anderson, J. L., Derbish, M. H., & Morrisette, N. (2007). Testing the testing effect in the classroom. <i>European Journal of Cognitive Psychology, 19<\/i>(4/5), 494–513. https://doi.org/10.1080/09541440701326154", "doi": "10.1080/09541440701326154", "free": null, "found": "Students in a real university course took weekly quizzes with feedback, and in some weeks they read the facts again instead. Quizzes raised their scores on the later unit tests and the final exam, and extra reading did not. Short-answer quizzes gave a more solid gain than multiple-choice quizzes, even though the exams were multiple choice.", "fusion": "In Fusion: typing your answers is also useful practice when your own exam is multiple choice.", "kind": "classroom study"}, {"by": "Rowland", "year": 2014, "apa": "Rowland, C. A. (2014). The effect of testing versus restudy on retention: A meta-analytic review of the testing effect. <i>Psychological Bulletin, 140<\/i>(6), 1432–1463. https://doi.org/10.1037/a0037559", "doi": "10.1037/a0037559", "free": null, "found": "This review combined 159 comparisons from 61 studies, mostly with word lists, word pairs and texts and not in real classes, and found that testing beats restudying by a medium amount (effect size 0.50). The kind of practice test mattered. In studies with feedback or high practice scores, having to recall the answer gave effects of 0.72 to 0.81, and only recognising it gave 0.36.", "fusion": "In Fusion: an empty answer box makes you recall the method, while a list of options would let you recognise the answer.", "kind": "meta-analysis"}, {"by": "Smith & Karpicke", "year": 2014, "apa": "Smith, M. A., & Karpicke, J. D. (2014). Retrieval practice with short-answer, multiple-choice, and hybrid tests. <i>Memory, 22<\/i>(7), 784–802. https://doi.org/10.1080/09658211.2013.831454", "doi": "10.1080/09658211.2013.831454", "free": "https://learninglab.psych.purdue.edu/downloads/2014/2014_Smith_Karpicke_Memory.pdf", "found": "In four experiments, 372 university students read texts, practised with short-answer questions, multiple-choice questions or both, and were tested a week later. Every kind of practice question beat only studying. In three experiments short answers were hardly or not better than multiple choice; they were better in the fourth, where students got more of the short answers right during practice.", "fusion": "In Fusion: typing pays off most when you can get the answer right, which is one more reason to give you questions at your level.", "kind": "experiment"}]}]};
+/* The "?" of every Fusion page: why Fusion works the way it does, with the studies behind it (APA 7, a link to each study).
+   Data: evidence.json, put before this file by the build as window.FUSION_EVIDENCE. The menu lives in a shadow root, so the
+   page's own styles and keys cannot touch it and it cannot touch the page. Nothing is fetched and nothing is kept. */
+(function () {
+  'use strict';
+  const D = window.FUSION_EVIDENCE; if (!D || !D.topics || !D.topics.length || /[?&]print=/.test(location.search)) return;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const apa = s => esc(s).replace(/&lt;(\/?)i&gt;/g, '<$1i>').replace(/https?:\/\/\S+$/, ''), url = s => (/^https:\/\//.test(s || '') ? esc(s) : ''), doi = s => (s.doi ? url(/^10\./.test(s.doi) ? 'https://doi.org/' + s.doi : s.doi) : '');
+  const plain = s => String(s || '').replace(/<\/?i>/g, ''), cap = s => { const x = String(s || '').replace(/^In Fusion:\s*/, ''); return x.charAt(0).toUpperCase() + x.slice(1); }, many = n => (n === 1 ? '1 study' : n + ' studies');
+  const X = '<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M1.5 1.5l10 10M11.5 1.5l-10 10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  const GO = '<svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const css = `
+:host{all:initial}
+*{box-sizing:border-box;margin:0}
+.f,dialog{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+.f{position:fixed;z-index:60;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:inline-flex;align-items:center;height:46px;padding:0 5px;border-radius:99px;color:#f2f1ed;font-size:14.5px;font-weight:500;letter-spacing:-.005em;
+  background:linear-gradient(165deg,#5b5752,#34322f 38%,#1f1e1c 78%);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.09),0 1px 2px rgba(30,24,18,.3),0 14px 30px -12px rgba(30,24,18,.55);transition:transform .35s cubic-bezier(.2,.9,.25,1.2),box-shadow .3s,opacity .2s}
+.f:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.36),inset 0 0 0 1px rgba(255,255,255,.14),0 2px 4px rgba(30,24,18,.3),0 20px 38px -12px rgba(30,24,18,.6)}
+.f:active{transform:scale(.97)}
+.q{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;font-weight:600;color:#2a2826;background:linear-gradient(150deg,#f4f1ea,#cfc7ba 48%,#a79e91);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 1px 2px rgba(0,0,0,.35)}
+.f span.t{overflow:hidden;white-space:nowrap;max-width:210px;padding:0 15px 0 11px;transition:max-width .4s cubic-bezier(.3,.8,.3,1),padding .4s,opacity .25s}
+.f.min span.t{max-width:0;padding:0;opacity:0}
+.f.off{opacity:0;pointer-events:none}
+:focus-visible{outline:2px solid #d8c3ae;outline-offset:3px}
+dialog:focus{outline:none}
+dialog{border:0;padding:0;margin:auto;width:min(680px,calc(100vw - 32px));max-height:min(820px,calc(100dvh - 56px));overflow:hidden;border-radius:30px;color:#f2f1ed;background:transparent;font-size:16px;line-height:1.5}
+dialog[open]{display:flex;animation:up .5s cubic-bezier(.2,.9,.25,1.06)}
+dialog::backdrop{background:rgba(28,24,20,.46);-webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15);animation:fade .3s}
+#b::backdrop{background:rgba(12,11,10,.36);-webkit-backdrop-filter:none;backdrop-filter:none}
+@keyframes up{from{opacity:0;transform:translateY(34px) scale(.965)}}
+@keyframes fade{from{opacity:0}}
+#a{transition:transform .5s cubic-bezier(.2,.9,.25,1),filter .4s}
+#a.under{transform:translateY(-20px) scale(.94);filter:brightness(.62)}
+#b{max-height:min(780px,calc(100dvh - 88px));inset:36px 0 0}
+.p{--x:50%;--y:-10%;position:relative;display:flex;flex-direction:column;width:100%;max-height:inherit;border-radius:30px;overflow:hidden;
+  background:radial-gradient(460px circle at var(--x) var(--y),rgba(233,214,194,.13),transparent 66%),repeating-linear-gradient(90deg,rgba(255,255,255,.011) 0 1px,transparent 1px 3px),linear-gradient(168deg,#3a3734,#242220 30%,#191817 72%,#201e1c)}
+.p::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;pointer-events:none;background:linear-gradient(155deg,#efe8dc,rgba(191,164,143,.75) 16%,rgba(143,138,129,.22) 42%,rgba(143,138,129,.14) 66%,rgba(214,194,174,.62));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.h{flex:none;padding:30px 74px 18px 32px}
+.e{display:block;font-size:13px;color:#c9ae98;letter-spacing:.01em;margin-bottom:7px}
+h2{text-wrap:balance;font-size:30px;line-height:1.13;font-weight:640;letter-spacing:-.026em;padding-bottom:3px;color:#f2f1ed;background:linear-gradient(176deg,#fff 20%,#cbc3b7);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+#b h2{font-size:26px}
+.h p{color:#b3ada3;font-size:15.5px;margin-top:9px;max-width:52ch}
+.x{position:absolute;z-index:2;top:22px;right:22px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#d9d3c9;background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);transition:background .2s}
+.x:hover{background:rgba(255,255,255,.17)}
+.s{overflow:auto;overscroll-behavior:contain;padding:0 14px 20px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+.r{position:relative;display:grid;grid-template-columns:1fr auto;gap:2px 18px;align-items:center;width:100%;padding:15px 18px;border-radius:18px;transition:background .2s}
+.r+.r::before{content:"";position:absolute;top:0;left:18px;right:18px;height:1px;background:rgba(255,255,255,.075)}
+.r:hover{background:rgba(255,255,255,.06)}.r:hover::before,.r:hover+.r::before{opacity:0}
+.r b{font-weight:560;font-size:17.5px;letter-spacing:-.013em;color:#f6f4ef}
+.r i,.h p,.u,.c p{text-wrap:pretty}
+.r i{font-style:normal;grid-column:1;font-size:14.5px;line-height:1.42;color:#a8a299}
+.r em{font-style:normal;grid-column:2;grid-row:1/3;display:inline-flex;align-items:center;gap:11px;font-size:13px;color:#8f8a81;white-space:nowrap;transition:color .2s,transform .3s}
+.r:hover em{color:#d6c0ab;transform:translateX(3px)}
+.u{margin:4px 18px 16px;padding:15px 18px;border-radius:18px;background:linear-gradient(150deg,rgba(201,174,152,.17),rgba(201,174,152,.06));box-shadow:inset 0 0 0 1px rgba(201,174,152,.17);font-size:15.5px;color:#ebe5db}
+.u span,.c span{display:block;font-size:12.5px;color:#c9ae98;margin-bottom:2px}
+.c{margin:0 18px 14px;padding:18px 20px 16px;border-radius:20px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.065)}
+.c h3{font-size:17px;font-weight:600;letter-spacing:-.012em;color:#f6f4ef;margin-bottom:6px}
+.c h3 small{font-size:13px;font-weight:400;letter-spacing:0;color:#99938a;margin-left:8px}
+.c p{font-size:15.5px;color:#ddd8cf}.c p+span{margin-top:11px}
+.c .ref{margin-top:14px;padding:12px 0 0 22px;border-top:1px solid rgba(255,255,255,.08);text-indent:-22px;font-size:13.5px;line-height:1.5;color:#a8a299;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.l{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.l a,.l button{font-size:14px;font-weight:500;line-height:1.2;text-decoration:none;border-radius:99px;padding:9px 16px;color:#ece7de;background:rgba(255,255,255,.08);transition:background .2s}
+.l a:hover,.l button:hover{background:rgba(255,255,255,.16)}
+.l a.m{color:#26231f;background:linear-gradient(170deg,#f7f4ee,#d9d1c5 60%,#c3b9ab)}.l a.m:hover{background:linear-gradient(170deg,#fff,#e8e1d6 60%,#d2c8ba)}
+.k.in{padding:2px 20px 4px!important}.k{padding:10px 32px 4px;font-size:13.5px;color:#8f8a81}
+@media (max-width:600px){
+  dialog,#b{inset:auto 0 0;width:100vw;max-width:100vw;margin:auto 0 0;max-height:calc(100dvh - 44px);border-radius:28px 28px 0 0}#b{max-height:calc(100dvh - 72px)}.p{border-radius:28px 28px 0 0}
+  .h{padding:26px 64px 14px 24px}h2{font-size:26px}#b h2{font-size:23px}.x{top:18px;right:18px;width:38px;height:38px}.s{padding:0 8px max(22px,env(safe-area-inset-bottom))}.r{padding:14px 16px}.r em{font-size:0;gap:0}.u,.c{margin-left:8px;margin-right:8px}.k{padding:8px 18px 2px}
+  .f:not(.min){height:42px}.f:not(.min) .q{width:32px;height:32px}
+}
+@media (prefers-reduced-motion:reduce){*,dialog[open],dialog::backdrop{animation:none!important;transition:none!important}}
+@media print{:host{display:none!important}}`;
+  const host = document.createElement('div'); host.id = 'fusion-evidence'; host.className = 'noprint';
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = `<style>${css}</style>
+<button type="button" class="f" aria-haspopup="dialog" aria-label="Why Fusion works: the studies behind it"><span class="q" aria-hidden="true">?</span><span class="t">Why Fusion works</span></button>
+<dialog id="a" aria-labelledby="at"><div class="p"><div class="h"><span class="e">The science behind Fusion</span><h2 id="at">Built on how people learn.</h2><p>Fusion follows what research says about learning. Choose an idea to see the studies.</p></div>
+<button type="button" class="x" aria-label="Close">${X}</button>
+<div class="s">${D.topics.map((t, i) => `<button type="button" class="r" data-i="${i}" aria-haspopup="dialog"><b>${esc(t.claim)}</b><i>${esc(t.short)}</i><em>${many(t.studies.length)}${GO}</em></button>`).join('')}<div class="k">With thanks to the researchers. The findings are theirs.</div></div></div></dialog>
+<dialog id="b" aria-labelledby="bt"><div class="p"><div class="h"><span class="e" id="be"></span><h2 id="bt"></h2></div><button type="button" class="x" aria-label="Back to all ideas">${X}</button><div class="s" id="bs"></div></div></dialog>`;
+  const $ = s => root.querySelector(s), f = $('.f'), a = $('#a'), b = $('#b');
+  const study = s => `<div class="c"><h3>${esc(s.by)}<small>${esc(s.year)}${s.kind ? ' · ' + esc(s.kind) : ''}</small></h3><p>${esc(s.found)}</p><span>In Fusion</span><p>${esc(cap(s.fusion))}</p>
+<div class="ref">${apa(s.apa).trim()} ${doi(s) ? `<a href="${doi(s)}" target="_blank" rel="noopener noreferrer" style="color:#d6c0ab">${doi(s)}</a>` : ''}</div>
+<div class="l">${doi(s) ? `<a class="m" href="${doi(s)}" target="_blank" rel="noopener noreferrer">Read the study</a>` : ''}${url(s.free) ? `<a href="${url(s.free)}" target="_blank" rel="noopener noreferrer">Free full text</a>` : ''}<button type="button" data-ref="${esc(plain(s.apa))}">Copy reference</button></div></div>`;
+  function topic(i) {
+    const t = D.topics[i]; $('#be').textContent = many(t.studies.length); $('#bt').textContent = t.claim;
+    $('#bs').innerHTML = `<div class="u"><span>What Fusion does with it</span>${esc(t.app)}</div>${t.studies.map(study).join('')}${/effect size/i.test(JSON.stringify(t.studies)) ? '<div class="k in">Effect size: how big the difference is. About 0.2 is small, 0.5 is medium, 0.8 is large.</div>' : ''}`;
+    a.classList.add('under'); b.showModal(); $('#bs').scrollTop = 0; b.querySelector('.x').focus({ preventScroll: true });
+  }
+  async function copy(btn) {
+    const was = btn.textContent; let ok = true;
+    try { await navigator.clipboard.writeText(btn.dataset.ref); } catch (e) { const t = document.createElement('textarea'); t.value = btn.dataset.ref; btn.after(t); t.select(); ok = document.execCommand('copy'); t.remove(); btn.focus(); }
+    btn.textContent = ok ? 'Copied' : 'Select the text above to copy it'; setTimeout(() => { btn.textContent = was; }, 1600);
+  }
+  f.onclick = () => { a.showModal(); a.querySelector('.s').scrollTop = 0; a.querySelector('.x').focus({ preventScroll: true }); };
+  root.querySelectorAll('.x').forEach(x => { x.onclick = () => x.closest('dialog').close(); });
+  b.addEventListener('close', () => a.classList.remove('under')); a.addEventListener('close', () => f.focus({ preventScroll: true }));
+  [a, b].forEach(d => { let down = false; // a press that starts and ends beside the sheet closes it (not a text selection that ends outside)
+    d.addEventListener('pointerdown', e => { down = e.target === d; }); d.addEventListener('click', e => { if (e.target === d && down) d.close(); });
+    d.addEventListener('pointermove', e => { const p = d.querySelector('.p'), r = p.getBoundingClientRect(); p.style.setProperty('--x', `${e.clientX - r.left}px`); p.style.setProperty('--y', `${e.clientY - r.top}px`); }); });
+  a.querySelector('.s').onclick = e => { const r = e.target.closest('.r'); if (r) topic(+r.dataset.i); };
+  $('#bs').onclick = e => { const r = e.target.closest('[data-ref]'); if (r) copy(r); };
+  ['keydown', 'keypress', 'keyup'].forEach(k => host.addEventListener(k, e => { if (a.open) e.stopPropagation(); })); // the page's own keys (A to F, Enter) stay quiet
+  /* a small round "?" while there is something to answer, the whole bar on the other pages (small on a phone when the page is longer than the screen, and when a narrow page is scrolled); out of the way of a phone's keyboard */
+  const fit = () => f.classList.toggle('min', (innerWidth < 1240 && (scrollY > 40 || (innerWidth < 700 && document.documentElement.scrollHeight > innerHeight + 40))) || !!document.querySelector('main .step, main .opt, main textarea, main input.t')), typing = e => e && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && !/^(radio|checkbox|file|button)$/.test(e.type);
+  addEventListener('scroll', () => later(), { passive: true }); addEventListener('resize', () => later());
+  let due = 0; const later = () => { if (!due) due = setTimeout(() => { due = 0; fit(); }, 60); };
+  const put = () => { document.body.append(host); fit(); new MutationObserver(later).observe(document.querySelector('main') || document.body, { childList: true, subtree: true }); };
+  document.addEventListener('focusin', e => f.classList.toggle('off', innerWidth < 700 && typing(e.target))); document.addEventListener('focusout', () => f.classList.remove('off'));
+  if (document.body) put(); else document.addEventListener('DOMContentLoaded', put);
+})();
 </script>
 </body>
 </html>
