@@ -107,7 +107,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc);box
 table.tp th{font-weight:500;color:var(--mut);font-size:13.5px}table.tp td,table.tp th{border-bottom:1px solid var(--line);padding:9px 8px}table.tp tr:last-child td{border-bottom:0}
 .sol{background:#f4f0e9;border-radius:16px;padding:14px 18px}
 .prf{margin:8px 0;padding-left:26px}.prf li{margin:7px 0;line-height:1.5}.prf.abc{list-style:none;padding:0}.prf.abc li{display:flex;gap:12px;padding:9px 0;border-top:1px solid rgba(60,45,30,.09);margin:0}.prf.abc li:first-child{border-top:0}.prf.abc b{min-width:1.1em}
-details.lines{margin-top:12px}details.lines summary{cursor:pointer;font-weight:600}.given{margin:10px 0 10px 6px;line-height:1.75}.prfbox{margin-top:12px;padding:12px 16px 6px;border-radius:14px;background:rgba(60,45,30,.04)}
+details.lines{margin-top:12px}details.lines summary{cursor:pointer;font-weight:600}.pairs>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin:0 0 14px}.pairs .v{white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.pairs .cell{margin:0}@media(max-width:480px){.pairs .cell{width:52px;min-width:0}}.given{margin:10px 0 10px 6px;line-height:1.75}.prfbox{margin-top:12px;padding:12px 16px 6px;border-radius:14px;background:rgba(60,45,30,.04)}
 .sendbox{border-radius:16px;padding:14px 18px}
 .consent{border-radius:16px}
 .notice{background:#eef1e7}
@@ -296,6 +296,7 @@ const parseVec = s => splitEntries(String(s == null ? '' : s).replace(/;/g, ' ')
 const parseMat = s => String(s == null ? '' : s).split(/[;\n]+/).map(r => r.trim()).filter(Boolean).map(r => splitEntries(r).map(parseNum));
 const near = (a, b) => Number.isFinite(a) && Math.abs(a - b) < 1e-6;
 const CHOICE = { y: 'yes', ja: 'yes', n: 'no', nee: 'no', t: 'true', f: 'false', waar: 'true', onwaar: 'false' };
+const pairsOf = s => parseMat(String(s == null ? '' : s).replace(/\|/g, ' ')), pairTxt = x => `${vecTxt(x.slice(0, -1))} with ${show(x[x.length - 1])}`;
 const lettersOf = s => (String(s == null ? '' : s).toUpperCase().match(/[A-Z]/g) || []);
 const normChoice = s => { s = String(s == null ? '' : s).trim().toLowerCase(); return CHOICE[s] || s; };
 
@@ -319,6 +320,9 @@ function checkStep(s, raw) {
       case 'mat': { const M = parseMat(raw); return M.length === s.ans.length &&
         M.every((r, i) => r.length === s.ans[i].length && r.every((x, j) => near(x, s.ans[i][j]))); }
       case 'choice': return normChoice(raw) === normChoice(s.ans);
+      case 'list': { const v = parseVec(String(raw == null ? '' : raw).replace(/λ|=|\band\b|\ben\b/g, ' ')).sort((a, b) => a - b), t = s.ans.slice().sort((a, b) => a - b); return v.length === t.length && v.every((x, i) => near(x, t[i])); } // like set, in one box: how many there are is part of the question
+      case 'pairs': { const R = pairsOf(raw), n = s.A.length; // each row: an eigenvector of A and its eigenvalue; independent, and in the space of G
+        return R.length === s.ans.length && R.every(x => { const v = x.slice(0, n); return x.length === n + 1 && x.every(Number.isFinite) && v.some(y => Math.abs(y) > 1e-9) && LA.mv(s.A, v).every((y, i) => Math.abs(y - x[n] * v[i]) < 1e-6) && LA.rank(s.G.concat([v])) === LA.rank(s.G); }) && LA.rank(R.map(x => x.slice(0, n))) === R.length; }
       case 'order': { const v = lettersOf(raw), p = x => v.indexOf(x); // the general vectors before what is done with them, the conclusion last, the rest as you like
         return v.length === s.ans.length && s.ans.every(x => p(x) >= 0) && p(s.end) === v.length - 1 && s.after.every(x => p(x) > p(s.gen)); }
       case 'eigvec': { const v = parseVec(raw); if (v.length !== s.A.length || !v.every(Number.isFinite) || v.every(x => Math.abs(x) < 1e-9)) return false;
@@ -340,6 +344,8 @@ function keyOf(s) {
     case 'basis': case 'spanbasis': return s.ans.map(v => v.map(fmt).join(', ')).join('; ');
     case 'choice': return s.ans;
     case 'order': return s.ans.join(', ');
+    case 'list': return s.ans.map(fmt).join(', ');
+    case 'pairs': return s.ans.map(x => x.slice(0, -1).map(fmt).join(', ') + ' | ' + fmt(x[x.length - 1])).join('; ');
   }
 }
 /* how to show the right answer to a student (HTML) */
@@ -352,13 +358,15 @@ function answerHtml(s) {
     case 'mat': return mat(s.ans);
     case 'choice': return s.ans;
     case 'order': return s.ans.join(', ');
+    case 'list': return s.ans.map(show).join(', ');
+    case 'pairs': return s.ans.map(pairTxt).join(', and ') + ' (multiples of the vectors are fine)';
     case 'eigvec': case 'parallel': return 'any nonzero multiple of ' + vecTxt(s.ans);
     case 'basis': case 'spanbasis': return s.ans.map(vecTxt).join(', ') + ' (or any other basis of the same space)';
   }
 }
 function hintOf(s) {
   return { num: 'a number, e.g. -3 or 5/2', vec: 'one number per box', set: 'one number per box, any order',
-    mat: 'one number per box', choice: '', order: 'the letters, first line first', eigvec: 'one number per box (any nonzero multiple is fine)',
+    mat: 'one number per box', choice: '', order: 'the letters, first line first', list: 'a comma between the numbers', pairs: 'the vector in the four boxes, its eigenvalue in the last one', eigvec: 'one number per box (any nonzero multiple is fine)',
     parallel: 'one number per box (any nonzero multiple is fine)', spanbasis: 'vectors separated by ;  e.g.  1, 2, 0; 0, 1, 3',
     basis: 'vectors separated by ;  e.g.  1, 0, -2, 1; 0, 1, 3, 0' }[s.type];
 }
@@ -641,6 +649,17 @@ function pair(r, kind) { // a plane V in R^3 and two vectors: an orthogonal basi
     if (r() < 0.5) v = v.map(x => -x + 0); if (gcdv(u) > 1 || [...u, ...v].some(x => Math.abs(x) > 9)) continue; const b = kind === 'in' && r() < 0.5 ? [v, u] : [u, v];
     return { c, b, def: V.def, eq: lin(c, ['a', 'b', 'c']), put: x => c.map((q, i) => { const y = x[i] < 0 && (i || Math.abs(q) !== 1) ? `(${show(x[i])})` : show(x[i]); return (i ? (q < 0 ? ' − ' : ' + ') : q < 0 ? '−' : '') + (Math.abs(q) === 1 ? y : Math.abs(q) + '·' + y); }).join('') }; } }
 const dotTxt = (u, v) => u.map((x, i) => `${i && x < 0 ? `(${show(x)})` : show(x)}·${v[i] < 0 ? `(${show(v[i])})` : show(v[i])}`).join(' + ');
+function block(r, [a, b]) { // B = [aA bA; bA aA]: from Au = pu come (a + b)p with [u; u] and (a - b)p with [u; -u]
+  let P, A, p, q; do { P = LA.unimodular(r, 2, 3); p = r.nz(-5, 6); q = r.nz(-5, 6); if (P.flat().every(Boolean)) A = round(LA.mul(LA.mul(P, [[p, 0], [0, q]]), LA.inv(P))); }
+  while (P.flat().some(x => !x) || p === q || p === -q || p === 2 * q || q === 2 * p || p + q === 7 && p * q === 12 || A.flat().some(x => Math.abs(x) > 12));
+  const pos = v => (v[0] < 0 ? v.map(x => -x) : v), u = pos([P[0][0], P[1][0]]), w = pos([P[0][1], P[1][1]]), B = [0, 1, 2, 3].map(i => [0, 1, 2, 3].map(j => (i < 2 === j < 2 ? a : b) * A[i % 2][j % 2] + 0)), up = v => v.concat(v), un = v => v.concat(v.map(x => -x + 0)), st = (x, y) => mat([[x], [y]]);
+  const blk = (k, x) => (k === 0 ? '0' : k === 1 ? x : k === -1 ? '−' + x : show(k) + x), rows = (v, m) => [[...un(v), (a - b) * m + 0], [...up(v), (a + b) * m + 0]], all = [...rows(u, p), ...rows(w, q)].map(x => x[4]);
+  const line = s => { const k = a + b * s, v = st('u', s < 0 ? '−u' : 'u'); return `B${v} = ${st(lin([a, b * s], ['Au', 'Au']), lin([b, a * s], ['Au', 'Au']))} = ${k ? '' : st('0', '0') + ' = '}${k ? blk(k, 'λ') : '0·'}${v}. Eigenvalue ${bold(blk(k, 'λ'))}.`; };
+  const from = (v, m) => `${vecTxt(v)} with λ = ${show(m)} gives ${rows(v, m).map(x => `${bold(show(x[4]))} with ${vecTxt(x.slice(0, 4))}`).join(' and ')}.`, step = (n, v, m) => ({ label: `Two eigenvectors of B made from ${n} = ${vecTxt(v)}, each with its eigenvalue`, type: 'pairs', A: B, G: [up(v), un(v)], ans: rows(v, m) });
+  return { html: `Let A = ${mat(A)}. You already know its eigenvalues and eigenvectors:<div class="given">λ = ${show(p)} with u = ${vecTxt(u)}<br>λ = ${show(q)} with w = ${vecTxt(w)}</div>Let B be the 4×4 block matrix ${mat([[blk(a, 'A'), blk(b, 'A')], [blk(b, 'A'), blk(a, 'A')]])}. Find all eigenvalues of B, with an eigenvector for each.<br>Write the block products on paper too. Add a picture of them, and at the end of the round you get a comment on your own working.`,
+    steps: [step('u', u, p), step('w', w, q), { label: 'So, all eigenvalues of B, each as often as it counts', type: 'list', ans: all, db: -0.2 }],
+    sol: `<b>Stack an eigenvector of A:</b> Au = λu and u is not 0. Try u on top of −u, and u on top of u.<br>${line(-1)}<br>${line(1)}<br>Both stacked vectors are not 0, because u is not 0. Write that down: an eigenvector is never 0.<br><b>From u:</b> ${from(u, p)}<br><b>From w:</b> ${from(w, q)}<br><b>So the list is ${all.map(show).join(', ')}.</b> These are four independent eigenvectors, and a 4×4 matrix has at most four eigenvalues${all.filter(x => !x).length === 2 ? '. The 0 counts twice' : ''}.${all.includes(p) || all.includes(q) ? '' : ` Careful: ${show(p)} and ${show(q)} belong to A, not to B.`}` };
+}
 const EXTRA = PACK ? [] : [
   { id: 'subproof', topic: 'SUB', lesson: 5, b: 0.4, name: 'Subspace proof: the steps in order',
     gen(r) {
@@ -659,6 +678,9 @@ const EXTRA = PACK ? [] : [
         steps: G.map((g, i) => ({ label: `What is missing in proof ${i + 1}?`, type: 'choice', options: opts, ans: g === 'none' ? opts[6] : O[g] })),
         sol: G.map((g, i) => `Proof ${i + 1}: ${why(g)}`).join('<br>') + `<br>${FOUR(V.Rn)}` };
     } },
+  /* the capstone of lesson 9: the eigenvalues of a block matrix from those of A. blockswap (other signs) waits until blockeig was right twice in a row */
+  { id: 'blockeig', topic: 'EIG', lesson: 7, b: 0.7, name: 'Eigenvalues of a block matrix', gen: r => block(r, [1, -1]) },
+  { id: 'blockswap', topic: 'EIG', lesson: 7, b: 0.8, name: 'Block matrix with other signs', after: 'blockeig', gen: r => block(r, r.pick([[1, 1], [1, 1], [0, 1], [1, -1]])) },
   /* from her work on an exam question: T around outputs, only the plain sum of the inputs tried, and "is an orthogonal basis" after one check of four */
   { id: 'hidrel', topic: 'MAP', lesson: 3, b: 0.4, name: 'Not linear: the hidden combination',
     gen(r) {
@@ -829,8 +851,8 @@ class Session {
   /* o: { mode: 'fixed' | 'live', seed, through, calib, prior: {mean, sd, topic: {T: {mean, sd}}}, items (fixed), n (live) } */
   constructor(o) {
     this.mode = o.mode; this.r = rngFrom(o.seed || 1); this.through = o.through || 99; this.cal = o.calib || loadCalib();
-    this.fams = famsThrough(this.through); this.extra = EXTRA.filter(f => (o.practise || []).includes(f.id)); this.all = this.fams.concat(this.extra); // extra: types the tutor asked for, for this student only; the grade is measured on fams
-    this.want = o.practise || []; if (this.extra.length) this.cal = Object.assign(defaultCalib(this.extra), this.cal);
+    this.fams = famsThrough(this.through); this.extra = EXTRA.filter(f => (o.practise || []).includes(f.id) && !(f.after && f.after in (o.fix || {}))); this.all = this.fams.concat(this.extra); // extra: types the tutor asked for, for this student only; the grade is measured on fams
+    this.want = (o.practise || []).filter(id => id in (o.fix || {}) && this.extra.some(f => f.id === id)); if (this.extra.length) this.cal = Object.assign(defaultCalib(this.extra), this.cal);
     this.topics = Object.keys(TOPICS).filter(t => this.fams.some(f => f.topic === t));
     const pr = o.prior || {}; this.ab = new Ability(pr.mean ?? 0, pr.sd ?? 1); this.tab = {};
     for (const t of this.topics) { const q = (pr.topic || {})[t]; this.tab[t] = q ? new Ability(q.mean, q.sd) : new Ability(this.ab.mean(), Math.hypot(this.ab.sd(), 0.5)); }
@@ -863,7 +885,7 @@ class Session {
       const info = st.reduce((s, x) => s + infoStep(th, x.k.mu, x.c, x.k.sd), 0) / st.length;
       let sc = -Math.abs(p - 0.65) + 0.3 * (1 - this.mastery(f.topic)) + 0.2 * tab.sd() + 0.3 * info + 0.05 * this.r();
       if (dueNow.includes(f.id)) sc += 1.5;                                                  // wrong two questions ago: again, new numbers (always wins)
-      else if (mine && todo && !this.asked[f.id]) sc = 1.6 + 0.6 * this.r() + 0.3 * (1 - this.want.indexOf(f.id) / this.want.length); // four a round at most: drawn, the first in the tutor's list more often
+      else if (mine && todo && !this.asked[f.id]) sc = 1.6 + 0.6 * this.r() + 0.3 * (1 - this.want.indexOf(f.id) / this.want.length) + (this.want.indexOf(f.id) < 2 ? 0.7 : 0); // four a round at most: the first two in the tutor's list that she still has to learn always, the others drawn
       else if (f.id in this.fix && !this.due.some(d => d.id === f.id) && !this.items.some(x => x.fam === f.id)) sc += 0.3; // missed before, not fixed yet, not asked in this round
       if (sc > bs) { bs = sc; best = f; }
     }
@@ -941,10 +963,10 @@ function unread(s, raw) {
   const t = String(raw == null ? '' : raw).trim(); if (!t || s.type === 'choice' || /^[\s;,?.\-]*$/.test(t)) return '';
   const K = PACK && PACK.TYPES[s.type]; try { if (K) return K.unread ? K.unread(s, t) || '' : ''; } catch (e) { return 'Fusion stopped on this: ' + e.message; }
   if (s.type === 'order') return lettersOf(t).length ? '' : 'Fusion needs the letters of the lines.';
-  const z = t.replace(/\?/g, '0'); return (s.type === 'num' ? [parseNum(z)] : parseMat(z).flat()).every(Number.isFinite) ? '' : 'Fusion cannot read this as numbers.';
+  const z = t.replace(/\?/g, '0').replace(/\|/g, ' ').replace(s.type === 'list' ? /λ|=|\band\b|\ben\b/g : /$^/, ' '); return (s.type === 'num' ? [parseNum(z)] : parseMat(z).flat()).every(Number.isFinite) ? '' : 'Fusion cannot read this as numbers.';
 }
 
-const api = { tips, unread, others, rngFrom, fixFrom, LA, fmt, show, parseNum, parseVec, parseMat, checkStep, keyOf, answerHtml, hintOf, mat,
+const api = { tips, unread, others, rngFrom, fixFrom, LA, fmt, show, parseNum, parseVec, parseMat, pairsOf, pairTxt, checkStep, keyOf, answerHtml, hintOf, mat,
   TOPICS, BANK, EXTRA, famOf, TFBANK, IRT, pStep, infoStep, gradeOf, Ability, Session, LESSONS, famsThrough, fixedMocks, MOCK_THROUGH,
   defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.5.0', PACK };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fusion = api;
@@ -1809,6 +1831,8 @@ function inputFor(s, i) {
     case 'vec': case 'set': case 'eigvec': case 'parallel': return `(${cells(s.ans.length, 0)})`;
     case 'mat': return `<span class="grid">${s.ans.map((r, k) => `<div>${cells(r.length, k)}</div>`).join('')}</span>`;
     case 'basis': case 'spanbasis': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="1, 0, -2; 0, 1, 3"><div class="readas mut small" id="ra${i}"></div>`;
+    case 'list': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" placeholder="for example 7, 1, 1">`;
+    case 'pairs': return `<div class="pairs">${s.ans.map((r, k) => `<div><span class="v">(${cells(r.length - 1, k)})</span><span class="v">eigenvalue <input class="cell" data-s="${i}" data-r="${k}" data-c="${r.length - 1}" autocomplete="off"></span></div>`).join('')}</div>`;
     case 'order': return `<input class="t" data-s="${i}" data-r="0" data-c="0" autocomplete="off" autocapitalize="characters" placeholder="for example B, A, D">`;
     case 'choice': return P || s.options.some(o => o.length > 5) ? `<span class="choice${s.options.some(o => o.length > 16) ? ' col' : ''}">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${escapeHtml(o)}"> ${escapeHtml(o)}</label>`).join('')}</span>` : `<span class="choice">${s.options.map(o => `<label><input type="radio" name="s${i}" value="${o}"> ${o}</label>`).join('')}</span>`;
   }
@@ -1824,7 +1848,8 @@ function readRaw(s, i) {
   if (KT(s)) { const v = boxes(i).map(e => e.value.trim()); return !v.some(Boolean) ? '' : KT(s).input === 'cells' ? v.map(x => x.replace(/;/g, ',') || '?').join(' ; ') : v[0]; }
   const rows = {}; $$(`[data-s="${i}"]`).forEach(el => { (rows[el.dataset.r] = rows[el.dataset.r] || [])[+el.dataset.c] = el.value.trim() || '?'; });
   const R = Object.keys(rows).sort((a, b) => a - b).map(k => rows[k]);
-  if (['num', 'order', 'basis', 'spanbasis'].includes(s.type)) return R[0][0] === '?' ? '' : R[0][0];
+  if (s.type === 'pairs') return R.map(r => r.slice(0, -1).join(', ') + ' | ' + r[r.length - 1]).join('; ');
+  if (['num', 'order', 'list', 'basis', 'spanbasis'].includes(s.type)) return R[0][0] === '?' ? '' : R[0][0];
   if (s.type === 'mat') return R.map(r => r.join(' ')).join('; ');
   return R[0].join(', ');
 }
@@ -1858,9 +1883,9 @@ function nextQ() {
 let canRead = () => !!FusionHub.key(), readWork = b => FusionHub.read(b);
 const boxes = i => $$(`#app [data-s="${i}"]`), emptyRaw = (r, i) => r === '' || (KT(cur.steps[i]) && KT(cur.steps[i]).input !== 'cells' ? false : /\?/.test(r));
 const emptySteps = it => it.steps.map((s, i) => i).filter(i => (it.steps[i].type === 'choice' ? !$(`input[name=s${i}]:checked`) : boxes(i).every(e => !e.value.trim())));
-const shapeOf = s => KT(s) ? opt(KT(s).shape, s) : ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', order: 'the letters of the lines in order, like B, A, D', choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
+const shapeOf = s => KT(s) ? opt(KT(s).shape, s) : ({ num: 'one number', vec: `${(s.ans || []).length} numbers`, set: `${(s.ans || []).length} numbers`, eigvec: `one vector of ${(s.ans || []).length} numbers`, parallel: `one vector of ${(s.ans || []).length} numbers`, mat: 'a matrix, row by row', basis: 'the vectors, as many as are written', spanbasis: 'the vectors, as many as are written', order: 'the letters of the lines in order, like B, A, D', list: 'all the numbers of the list, a repeated number as often as it is written, with commas', pairs: `${(s.ans || []).length} rows: the ${((s.ans || [[]])[0] || []).length - 1} entries of the vector and then its eigenvalue, like 1, 0, 2, 0, 5; 0, 3, 0, 1, 7`, choice: 'one of: ' + (s.options || []).join(', ') })[s.type];
 const letters = a => a.map(i => `(${'abcdefgh'[i]})`).join(' and '), linkBtn = (id, t) => `<button class="lnk" id="${id}" type="button">${t}</button>`;
-const showRaw = (s, i) => { const r = readRaw(s, i), K = KT(s); try { if (K) return K.input === 'code' ? `<pre class="rcode mine">${escapeHtml(r)}</pre>` : K.live ? K.live(s, r) || escapeHtml(r) : `<b>${escapeHtml(r)}</b>`; if (s.type === 'mat') return F.mat(F.parseMat(r)); if (s.type === 'basis' || s.type === 'spanbasis') return F.parseMat(r).map(v => F.mat(v.map(x => [x]))).join(' '); } catch (e) {} return `<b>${escapeHtml(['vec', 'set', 'eigvec', 'parallel'].includes(s.type) ? `(${r})` : r)}</b>`; };
+const showRaw = (s, i) => { const r = readRaw(s, i), K = KT(s); try { if (K) return K.input === 'code' ? `<pre class="rcode mine">${escapeHtml(r)}</pre>` : K.live ? K.live(s, r) || escapeHtml(r) : `<b>${escapeHtml(r)}</b>`; if (s.type === 'mat') return F.mat(F.parseMat(r)); if (s.type === 'pairs') return F.pairsOf(r).map(F.pairTxt).join('<br>'); if (s.type === 'basis' || s.type === 'spanbasis') return F.parseMat(r).map(v => F.mat(v.map(x => [x]))).join(' '); } catch (e) {} return `<b>${escapeHtml(['vec', 'set', 'eigvec', 'parallel'].includes(s.type) ? `(${r})` : r)}</b>`; };
 function reading(it, state) {
   it.rd = { state }; if (cur !== it || !$('#rdn')) return; const go = it.go && state !== 'busy'; if (go) it.go = false; paintGot(it); if (!go) return; if (emptySteps(it).length) mayGo(it.steps.map((s, i) => readRaw(s, i))); else submit(); // Submit was pressed while it was being read
 }
@@ -1879,7 +1904,8 @@ function putStep(s, i, text) { // true: it fitted and is in the boxes
   if (!rows.length || !rows.every(r => r.every(num))) return false;
   if (s.type === 'num') v = rows.length === 1 && rows[0].length === 1 ? rows[0] : null;
   else if (s.type === 'basis' || s.type === 'spanbasis') v = [rows.map(r => r.join(', ')).join('; ')];
-  else if (s.type === 'mat') v = rows.length === s.ans.length && rows.every((r, k) => r.length === s.ans[k].length) ? rows.flat() : null;
+  else if (s.type === 'list') v = rows.flat().length ? [rows.flat().join(', ')] : null;
+  else if (s.type === 'mat' || s.type === 'pairs') v = rows.length === s.ans.length && rows.every((r, k) => r.length === s.ans[k].length) ? rows.flat() : null;
   else v = rows.flat().length === s.ans.length ? rows.flat() : null; // a vector: across or down
   if (!v || v.length !== E.length) return false; E.forEach((e, k) => { e.value = v[k]; e.dataset.copy = v[k]; e.classList.add('fromph'); e.dispatchEvent(new Event('input')); }); return true;
 }
@@ -1980,7 +2006,7 @@ function review(it, k) {
   return `<div class="card"><div class="eyebrow">Question ${k} · ${F.TOPICS[it.topic]} · <span data-nr>${it.results.filter(Boolean).length}</span>/${it.results.length} right</div>
     <div class="qtext">${opened(it.html)}</div>
     ${it.steps.map((s, i) => `<div class="step"><div class="q">(${'abcdefgh'[i]}) ${s.label}</div>
-      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;${it.raws[i] && KT(s) && KT(s).input === 'code' ? `<pre class="rcode mine">${escapeHtml(it.raws[i])}</pre>` : `<span class="mut">${(it.paper || [])[i] ? 'on your paper' : 'you'}: ${escapeHtml(it.raws[i] || '(blank)')}</span>`}
+      <div>${it.results[i] ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ not right</span>'} &nbsp;${it.raws[i] && KT(s) && KT(s).input === 'code' ? `<pre class="rcode mine">${escapeHtml(it.raws[i])}</pre>` : `<span class="mut">${(it.paper || [])[i] ? 'on your paper' : 'you'}: ${s.type === 'pairs' && it.raws[i] ? escapeHtml(it.raws[i]).split(/;\s*/).map(x => '(' + x.replace(' | ', ') with eigenvalue ')).join(', and ') : escapeHtml(it.raws[i] || '(blank)')}</span>`}
       ${it.results[i] ? '' : `${tipsOf(it)[i] ? `<div class="tip">${escapeHtml(tipsOf(it)[i])}</div>` : ''}${(it.whys || [])[i] ? `<div class="why">${escapeHtml(it.whys[i])}</div>` : ''}<div>Answer: ${rightHtml(s)}</div>`}</div></div>`).join('')}
     <div class="sol"><b>Worked solution</b>${neat(it.sol)}</div><div class="wnote" data-wn="${k}"></div><div class="thq" data-ph="${k}"></div><div class="noprint" data-ap="${k}"></div></div>`;
 }
