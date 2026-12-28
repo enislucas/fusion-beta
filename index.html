@@ -107,7 +107,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc);box
 table.tp th{font-weight:500;color:var(--mut);font-size:13.5px}table.tp td,table.tp th{border-bottom:1px solid var(--line);padding:9px 8px}table.tp tr:last-child td{border-bottom:0}
 .sol{background:#f4f0e9;border-radius:16px;padding:14px 18px}
 .prf{margin:8px 0;padding-left:26px}.prf li{margin:7px 0;line-height:1.5}.prf.abc{list-style:none;padding:0}.prf.abc li{display:flex;gap:12px;padding:9px 0;border-top:1px solid rgba(60,45,30,.09);margin:0}.prf.abc li:first-child{border-top:0}.prf.abc b{min-width:1.1em}
-details.lines{margin-top:12px}details.lines summary{cursor:pointer;font-weight:600}.prfbox{margin-top:12px;padding:12px 16px 6px;border-radius:14px;background:rgba(60,45,30,.04)}
+details.lines{margin-top:12px}details.lines summary{cursor:pointer;font-weight:600}.given{margin:10px 0 10px 6px;line-height:1.75}.prfbox{margin-top:12px;padding:12px 16px 6px;border-radius:14px;background:rgba(60,45,30,.04)}
 .sendbox{border-radius:16px;padding:14px 18px}
 .consent{border-radius:16px}
 .notice{background:#eef1e7}
@@ -618,13 +618,13 @@ const BANK = PACK ? PACK.BANK : [
    else's questions and the replay of an open round stay exactly as they are.
    The subspace proof: the four conditions, with general vectors, and the conclusion (final 2023, question 6a). */
 const YS = ['y₁', 'y₂', 'y₃', 'y₄'], IN = { sub: 'V ⊆ ℝⁿ', zero: '0 ∈ V', sum: 'x + y ∈ V', mul: 'αx ∈ V' };
-function space(r) { // V = {v in R^n : c.v = 0}, its proof line by line, and lines that look like it
-  const n = r.pick([3, 3, 3, 4, 2]); let c; do { c = Array.from({ length: n }, () => r.nz(-4, 4)); if (c[0] < 0) c = c.map(x => -x); } while (gcdv(c) > 1 || c.every(x => Math.abs(x) === 1));
+function space(r, dim) { // V = {v in R^n : c.v = 0}, its proof line by line, and lines that look like it
+  const n = dim || r.pick([3, 3, 3, 4, 2]); let c; do { c = Array.from({ length: n }, () => r.nz(-4, 4)); if (c[0] < 0) c = c.map(x => -x); } while (gcdv(c) > 1 || c.every(x => Math.abs(x) === 1));
   const at = N => lin(c, N), x = X.slice(0, n), y = YS.slice(0, n), t = v => '(' + v.join(', ') + ')', Rn = 'ℝ' + SUP[n], B = LA.nullBasis([c]), W = ['', '', 'two', 'three', 'four'][n];
   const combo = () => { let v; do v = B.reduce((s, b) => { const k = r.int(-2, 2); return s.map((q, i) => q + k * b[i]); }, Array(n).fill(0)); while (v.every(q => !q)); return v; };
   let p, q; do { p = combo(); q = combo(); } while (p.every((v, i) => v === q[i]) || p.every((v, i) => v === -q[i]));
   const zeros = c.map((k, i) => (i ? (k < 0 ? ' − ' : ' + ') : k < 0 ? '−' : '') + (Math.abs(k) === 1 ? '0' : Math.abs(k) + '·0')).join('');
-  return { n, Rn, def: `V = {${t(['a', 'b', 'c', 'd'].slice(0, n))} ∈ ${Rn} : ${at(['a', 'b', 'c', 'd'])} = 0}`,
+  return { n, c, Rn, def: `V = {${t(['a', 'b', 'c', 'd'].slice(0, n))} ∈ ${Rn} : ${at(['a', 'b', 'c', 'd'])} = 0}`,
     L: { sub: `Every vector in V has ${W} entries, so V ⊆ ${Rn}.`, zero: `${zeros} = 0, so 0 ∈ V.`,
       gen: `Let x = ${t(x)} ∈ V, y = ${t(y)} ∈ V and α ∈ ℝ. So ${at(x)} = 0 and ${at(y)} = 0.`,
       sum: `${at(x.map((s, i) => `(${s} + ${y[i]})`))} = (${at(x)}) + (${at(y)}) = 0 + 0 = 0, so x + y ∈ V.`,
@@ -635,6 +635,12 @@ function space(r) { // V = {v in R^n : c.v = 0}, its proof line by line, and lin
 }
 const PROOF = ['sub', 'zero', 'gen', 'sum', 'mul', 'end'], list = (a, t = 'ol') => `<${t} class="prf">${a.map(x => `<li>${x}</li>`).join('')}</${t}>`;
 const FOUR = Rn => `Four things to show, with general vectors, and one line to finish: V ⊆ ${Rn}, 0 ∈ V, x + y ∈ V, αx ∈ V, hence a subspace.`;
+function pair(r, kind) { // a plane V in R^3 and two vectors: an orthogonal basis of V ('ok'), not orthogonal ('orth'), or one of them not in V ('in')
+  for (;;) { const V = space(r, 3), c = V.c, B = LA.nullBasis([c]), k = [r.int(-2, 2), r.int(-2, 2)], u = B[0].map((x, i) => k[0] * x + k[1] * B[1][i]); if (u.every(x => !x)) continue;
+    let v = intScale(LA.cross(c, u)); if (kind === 'orth') { const q = r.nz(-2, 2); v = v.map((x, i) => x + q * u[i]); } if (kind === 'in') { const q = r.nz(-1, 1); v = intScale(v.map((x, i) => x + q * c[i])); }
+    if (r() < 0.5) v = v.map(x => -x + 0); if (gcdv(u) > 1 || [...u, ...v].some(x => Math.abs(x) > 9)) continue; const b = kind === 'in' && r() < 0.5 ? [v, u] : [u, v];
+    return { c, b, def: V.def, eq: lin(c, ['a', 'b', 'c']), put: x => c.map((q, i) => { const y = x[i] < 0 && (i || Math.abs(q) !== 1) ? `(${show(x[i])})` : show(x[i]); return (i ? (q < 0 ? ' − ' : ' + ') : q < 0 ? '−' : '') + (Math.abs(q) === 1 ? y : Math.abs(q) + '·' + y); }).join('') }; } }
+const dotTxt = (u, v) => u.map((x, i) => `${i && x < 0 ? `(${show(x)})` : show(x)}·${v[i] < 0 ? `(${show(v[i])})` : show(v[i])}`).join(' + ');
 const EXTRA = PACK ? [] : [
   { id: 'subproof', topic: 'SUB', lesson: 5, b: 0.4, name: 'Subspace proof: the steps in order',
     gen(r) {
@@ -652,6 +658,46 @@ const EXTRA = PACK ? [] : [
       return { html: `Two students prove that ${V.def} is a subspace of ${V.Rn}. What is missing in each proof?` + G.map((g, i) => `<div class="prfbox"><b>Proof ${i + 1}</b>${list(lines(g))}</div>`).join(''),
         steps: G.map((g, i) => ({ label: `What is missing in proof ${i + 1}?`, type: 'choice', options: opts, ans: g === 'none' ? opts[6] : O[g] })),
         sol: G.map((g, i) => `Proof ${i + 1}: ${why(g)}`).join('<br>') + `<br>${FOUR(V.Rn)}` };
+    } },
+  /* from her work on an exam question: T around outputs, only the plain sum of the inputs tried, and "is an orthogonal basis" after one check of four */
+  { id: 'hidrel', topic: 'MAP', lesson: 3, b: 0.4, name: 'Not linear: the hidden combination',
+    gen(r) {
+      const p = shuffle([0, 1, 2], r); let u, v, a, b, w, U, V; do { u = rvec(r, 3, -2, 3); v = rvec(r, 3, -2, 3); u[p[2]] = 0; v[p[0]] = 0; a = r.pick([1, 1, 2, -1, 3]); b = r.pick([2, 2, 3, -1, -2, 1]); w = u.map((x, i) => a * x + b * v[i]); }
+      while (!u[p[0]] || !v[p[2]] || !u[p[1]] && !v[p[1]] || (a === 1 && b === 1) || w.some(x => Math.abs(x) > 9));
+      do { U = rvec(r, 3, -2, 3); V = rvec(r, 3, -2, 3); } while (U.every(x => !x) || V.every(x => !x) || LA.cross(U, V).every(x => !x));
+      const F = U.map((x, i) => a * x + b * V[i]), G = F.slice(), fits = r() < 0.3; if (!fits) G[r.int(0, 2)] += r.pick([1, -1, 2]); const t = vecTxt, sum = u.map((x, i) => x + v[i]), k = (c, s) => (c === 1 ? s : c === -1 ? '−' + s : show(c) + s), and = (x, y) => `${x} ${b < 0 ? '−' : '+'} ${k(Math.abs(b), y)}`, two = (x, y) => and(k(a, x), y);
+      return { html: `A transformation T : ℝ³ → ℝ³ satisfies<div class="given">T${t(u)} = ${t(U)}<br>T${t(v)} = ${t(V)}<br>T${t(w)} = ${t(G)}</div>Can you prove with these three values that T is not linear? Look at the inputs first: one of them is a combination of the other two.`,
+        steps: [{ label: `Find the weights: ${t(w)} = α${t(u)} + β${t(v)}. Give α, β.`, type: 'vec', ans: [a, b], db: -0.2 }, { label: `If T were linear, which vector would T${t(w)} be?`, type: 'vec', ans: F, db: 0.2 },
+          { label: 'Do the three given values prove that T is not linear?', type: 'choice', options: YN, ans: fits ? 'no' : 'yes', db: 0 }],
+        sol: `<b>The relation between the inputs:</b> ${t(w)} = ${two(t(u), t(v))}.<br><b>If T were linear,</b> it would keep that relation, with the same weights.<br>T${t(w)} = ${two('T' + t(u), 'T' + t(v))} = ${two(t(U), t(V))} = ${t(F)}.<br>` + (fits ? `The given value is the same. So these values do <b>not</b> prove that T is not linear. (They do not prove that T is linear either: that is about all vectors.)` : `<b>But it is given that</b> T${t(w)} = ${t(G)}, and that is not ${t(F)}. So T is <b>not linear</b>.`) +
+          `<br>Careful: the plain sum of the first two inputs is ${t(sum)}, another vector, and T of that one is not given. And T always goes around an input, never around an output.` };
+    } },
+  { id: 'inout', topic: 'MAP', lesson: 3, b: -0.4, name: 'Linear map: inputs and outputs',
+    gen(r) {
+      let u, v, U, V; const eq = (x, y) => x.every((q, i) => q === y[i]), add = (x, y) => x.map((q, i) => q + y[i]);
+      do { u = rvec(r, 3, -2, 3); v = rvec(r, 3, -2, 3); U = rvec(r, 3, -3, 3); V = rvec(r, 3, -3, 3); } while (LA.cross(u, v).every(x => !x) || LA.cross(U, V).every(x => !x) || eq(u, U) || eq(v, V) || eq(add(u, v), add(U, V)));
+      const k = r.pick([2, 3, -1, -2]), t = vecTxt, s = add(u, v), S = add(U, V), m = x => x.map(q => k * q + 0);
+      return { html: `T : ℝ³ → ℝ³ is a <b>linear</b> transformation with<div class="given">T${t(u)} = ${t(U)}<br>T${t(v)} = ${t(V)}</div>Note that ${t(u)} + ${t(v)} = ${t(s)}.`,
+        steps: [{ label: 'Which line is right?', type: 'choice', options: shuffle([`T${t(s)} = T${t(u)} + T${t(v)}`, `T${t(s)} = T${t(U)} + T${t(V)}`, `T${t(s)} = T${t(u)} + ${t(v)}`], r), ans: `T${t(s)} = T${t(u)} + T${t(v)}`, db: 0.1 },
+          { label: `T${t(s)} = ?`, type: 'vec', ans: S, db: -0.1 }, { label: `T${t(m(u))} = ?`, type: 'vec', ans: m(U), db: 0.2 }],
+        sol: `T goes around the <b>inputs</b>. What comes out has no T any more.<br>T${t(s)} = T${t(u)} + T${t(v)} = ${t(U)} + ${t(V)} = <b>${t(S)}</b>.<br>${t(m(u))} is ${show(k)} times ${t(u)}, so T${t(m(u))} = ${show(k)}·T${t(u)} = ${show(k)}·${t(U)} = <b>${t(m(U))}</b>.` };
+    } },
+  { id: 'orthcheck', topic: 'ORT', lesson: 8, b: 0.2, name: 'Orthogonal basis: the four checks',
+    gen(r) {
+      const B = pair(r, r.pick(['ok', 'ok', 'orth', 'in'])), [u, v] = B.b, t = vecTxt, d = LA.dot(u, v), at = [u, v].map(x => LA.dot(B.c, x)), ok = !d && !at[0] && !at[1], out = at[0] ? 'b₁' : 'b₂';
+      return { html: `Let ${B.def}, with b₁ = ${t(u)} and b₂ = ${t(v)}. Is {b₁, b₂} an orthogonal basis of V? Write down every check.`,
+        steps: [{ label: `Is b₁ in V? Fill it in: ${B.eq} =`, type: 'num', ans: at[0], db: -0.6 }, { label: `Is b₂ in V? Fill it in: ${B.eq} =`, type: 'num', ans: at[1], db: -0.6 }, { label: 'The inner product b₁ᵀb₂ =', type: 'num', ans: d, db: -0.4 }, { label: 'dim V =', type: 'num', ans: 2, db: 0.5 }, { label: 'Is {b₁, b₂} an orthogonal basis of V?', type: 'choice', options: YN, ans: ok ? 'yes' : 'no', db: 0.2 }],
+        sol: `<b>In V:</b> b₁ gives ${B.put(u)} = ${show(at[0])} and b₂ gives ${B.put(v)} = ${show(at[1])}.<br><b>Inner product:</b> ${dotTxt(u, v)} = ${show(d)}.<br><b>Non-zero:</b> neither vector is 0${d ? '' : ', and non-zero orthogonal vectors are linearly independent'}.<br><b>Spanning:</b> V = Nul ${mat([B.c])} has one pivot, so dim V = 3 − 1 = 2, and two independent vectors in V span V.<br>` +
+          (ok ? 'All four checks are fine. So <b>yes</b>, an orthogonal basis of V.' : d ? 'The inner product is not 0. So <b>no</b>: they are not orthogonal.' : `${out} is not in V, so it cannot be in a basis of V. So <b>no</b>, although the two are orthogonal.`) };
+    } },
+  { id: 'orthgap', topic: 'ORT', lesson: 8, b: 0.2, name: 'Orthogonal basis: what is missing?',
+    gen(r) {
+      const B = pair(r, 'ok'), [u, v] = B.b, K = ['in', 'dot', 'ind', 'span', 'end'], O = { in: 'b₁ and b₂ are in V', dot: 'the inner product is 0', ind: 'both are non-zero, so linearly independent', span: 'together they span V', end: 'the conclusion', none: 'nothing, it is complete' };
+      const L = { in: `${B.put(u)} = 0 and ${B.put(v)} = 0, so b₁ ∈ V and b₂ ∈ V.`, dot: `b₁ᵀb₂ = ${dotTxt(u, v)} = 0, so they are orthogonal.`, ind: 'Both vectors are non-zero and they are orthogonal, so they are linearly independent.', span: `V = Nul ${mat([B.c])} has dimension 3 − 1 = 2, so two independent vectors in V span V.`, end: 'Hence {b₁, b₂} is an orthogonal basis of V.' };
+      const G = shuffle(K.concat('none'), r).slice(0, 2);
+      return { html: `Let ${B.def}, b₁ = ${vecTxt(u)} and b₂ = ${vecTxt(v)}. Two students prove that {b₁, b₂} is an orthogonal basis of V. What is missing in each proof?` + G.map((g, i) => `<div class="prfbox"><b>Proof ${i + 1}</b>${list(K.filter(k => k !== g).map(k => L[k]))}</div>`).join(''),
+        steps: G.map((g, i) => ({ label: `What is missing in proof ${i + 1}?`, type: 'choice', options: K.concat('none').map(k => O[k]), ans: O[g] })),
+        sol: G.map((g, i) => `<b>Proof ${i + 1}:</b> ${g === 'none' ? 'nothing is missing.' : `missing: ${O[g]}. Needed: ${L[g]}`}`).join('<br>') + '<br>Four checks and one line to finish: in V, inner product 0, non-zero (so independent), spanning, hence an orthogonal basis.' };
     } },
   { id: 'subline', topic: 'SUB', lesson: 5, b: 0, name: 'Subspace proof: sums and multiples',
     gen(r) {
@@ -784,7 +830,7 @@ class Session {
   constructor(o) {
     this.mode = o.mode; this.r = rngFrom(o.seed || 1); this.through = o.through || 99; this.cal = o.calib || loadCalib();
     this.fams = famsThrough(this.through); this.extra = EXTRA.filter(f => (o.practise || []).includes(f.id)); this.all = this.fams.concat(this.extra); // extra: types the tutor asked for, for this student only; the grade is measured on fams
-    if (this.extra.length) this.cal = Object.assign(defaultCalib(this.extra), this.cal);
+    this.want = o.practise || []; if (this.extra.length) this.cal = Object.assign(defaultCalib(this.extra), this.cal);
     this.topics = Object.keys(TOPICS).filter(t => this.fams.some(f => f.topic === t));
     const pr = o.prior || {}; this.ab = new Ability(pr.mean ?? 0, pr.sd ?? 1); this.tab = {};
     for (const t of this.topics) { const q = (pr.topic || {})[t]; this.tab[t] = q ? new Ability(q.mean, q.sd) : new Ability(this.ab.mean(), Math.hypot(this.ab.sd(), 0.5)); }
@@ -817,7 +863,7 @@ class Session {
       const info = st.reduce((s, x) => s + infoStep(th, x.k.mu, x.c, x.k.sd), 0) / st.length;
       let sc = -Math.abs(p - 0.65) + 0.3 * (1 - this.mastery(f.topic)) + 0.2 * tab.sd() + 0.3 * info + 0.05 * this.r();
       if (dueNow.includes(f.id)) sc += 1.5;                                                  // wrong two questions ago: again, new numbers (always wins)
-      else if (mine && todo && !this.asked[f.id]) sc += 1.6;
+      else if (mine && todo && !this.asked[f.id]) sc = 1.6 + 0.6 * this.r() + 0.3 * (1 - this.want.indexOf(f.id) / this.want.length); // four a round at most: drawn, the first in the tutor's list more often
       else if (f.id in this.fix && !this.due.some(d => d.id === f.id) && !this.items.some(x => x.fam === f.id)) sc += 0.3; // missed before, not fixed yet, not asked in this round
       if (sc > bs) { bs = sc; best = f; }
     }
