@@ -242,6 +242,16 @@ function intScale(v) {
 }
 const rmat = (r, m, n, lo, hi) => Array.from({ length: m }, () => Array.from({ length: n }, () => r.int(lo, hi)));
 const rvec = (r, n, lo, hi) => Array.from({ length: n }, () => r.int(lo, hi));
+/* rank and Nul A step by step: the reduced form, the free variables, one vector for each of them (a student gave the rows or the columns of A as the basis, and the number of rows as the rank) */
+function nulSteps(A, N) {
+  const { R, piv } = LA.rref(A), m = A.length, n = A[0].length, k = piv.length, x = j => 'x' + '₁₂₃₄₅₆'[j], free = [...Array(n).keys()].filter(j => !piv.includes(j)), and = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]), W = ['no', 'one', 'two', 'three', 'four', 'five'];
+  const right = i => { const o = free.filter(j => Math.abs(R[i][j]) > 1e-9).map((j, q) => { const c = -R[i][j], s = show(Math.abs(c)); return (c < 0 ? (q ? ' − ' : '−') : q ? ' + ' : '') + (s === '1' ? '' : /\//.test(s) ? `(${s})` : s) + x(j); }).join(''); return o || '0'; };
+  const each = free.map((f, q) => { const v = Array(n).fill(0); v[f] = 1; piv.forEach((p, i) => { v[p] = -R[i][f] + 0; }); const c = N[q][f]; return `${x(f)} = 1${free.length > 1 ? ', the other free ones 0' : ''}: ${vecTxt(v)}${c === 1 ? '' : `. Times ${show(c)}: ${vecTxt(N[q])}`}`; });
+  return `<b>Row reduce A.</b> The reduced echelon form is ${mat(R)}.<br>The pivots are in ${k > 1 ? 'columns' : 'column'} ${and(piv.map(p => p + 1))}: ${W[k]} pivots, so rank A = ${bold(k)}.${k < m ? ` Not ${m}: a row of zeros does not count.` : ''}<br>` +
+    `<b>Count the free variables.</b> A has ${n} columns and ${k} have a pivot, so dim Nul A = ${n} − ${k} = ${bold(n - k)}. Free: ${and(free.map(x))}.<br>` +
+    `<b>Read the rows as equations.</b><br>${piv.map((p, i) => `${x(p)} = ${right(i)}`).join(', &nbsp;')}.<br>` +
+    `<b>One vector for each free variable.</b><br>${each.join('<br>')}<br>So a basis for Nul A is ${bold(N.map(vecTxt).join(', '))}. ${free.length > 1 ? 'Each vector' : 'The vector'} has ${n} entries, one for every column of A. Check: A times ${free.length > 1 ? 'each vector' : 'it'} is 0.`;
+}
 function lowRank(r, m, n, k, maxAbs) {
   for (let t = 0; t < 20000; t++) {
     const A = LA.mul(rmat(r, m, k, -2, 2), rmat(r, k, n, -2, 2));
@@ -503,7 +513,7 @@ const BANK = PACK ? PACK.BANK : [
       return { html: `Let A = ${mat(A)}.`,
         steps: [{ label: 'rank A', type: 'num', ans: k, db: -0.3 }, { label: 'dim Nul A', type: 'num', ans: n - k, db: -0.1 },
           { label: 'A basis for Nul A', type: 'basis', A, dim: n - k, ans: N, db: 0.9 }],
-        sol: `An echelon form of A has ${k} pivots, so rank A = ${bold(k)}.<br>Rank theorem: dim Nul A = ${n} − ${k} = ${bold(n - k)}.<br>Solving Ax = 0 in terms of the free variables gives the basis ${bold(N.map(vecTxt).join(', '))}.` };
+        sol: nulSteps(A, N) };
     } },
   { id: 'eig2', topic: 'EIG', lesson: 7, b: -0.1, name: 'Eigenvalues and an eigenvector (2×2)',
     gen(r) {
