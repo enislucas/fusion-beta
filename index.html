@@ -242,6 +242,8 @@ function intScale(v) {
 }
 const rmat = (r, m, n, lo, hi) => Array.from({ length: m }, () => Array.from({ length: n }, () => r.int(lo, hi)));
 const rvec = (r, n, lo, hi) => Array.from({ length: n }, () => r.int(lo, hi));
+/* a row times a column, with the products in between: that is where one sign goes wrong */
+const sumLine = (u, v) => { const p = u.map((x, k) => x * v[k] + 0); return `${u.map((x, k) => `(${show(x)})(${show(v[k])})`).join(' + ')} = ${p.map((x, k) => (k ? (x < 0 ? ' − ' : ' + ') + show(Math.abs(x)) : show(x))).join('')} = ${bold(show(p.reduce((a, b) => a + b, 0)))}`; };
 /* rank and Nul A step by step: the reduced form, the free variables, one vector for each of them (a student gave the rows or the columns of A as the basis, and the number of rows as the rank) */
 function nulSteps(A, N) {
   const { R, piv } = LA.rref(A), m = A.length, n = A[0].length, k = piv.length, x = j => 'x' + '₁₂₃₄₅₆'[j], free = [...Array(n).keys()].filter(j => !piv.includes(j)), and = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]), W = ['no', 'one', 'two', 'three', 'four', 'five'];
@@ -437,7 +439,7 @@ const BANK = PACK ? PACK.BANK : [
       return { html: `Let A = ${mat(A)} and B = ${mat(B)}.`,
         steps: [{ label: 'Compute AB.', type: 'mat', ans: AB },
           { label: 'What is the (2,3) entry of BA (row 2, column 3)?', type: 'num', ans: BA[1][2], db: 0.3 }],
-        sol: `AB = ${mat(AB)} (2×2).<br>BA is 3×3, and its (2,3) entry is row 2 of B times column 3 of A: ${B[1].map((x, k) => `(${show(x)})(${show(A[k][2])})`).join(' + ')} = ${bold(show(BA[1][2]))}.` };
+        sol: `<b>AB:</b> each entry is a row of A times a column of B.<br>${[[0, 0], [0, 1], [1, 0], [1, 1]].map(([i, j]) => `Row ${i + 1}, column ${j + 1}: ${sumLine(A[i], B.map(q => q[j]))}`).join('<br>')}<br>So AB = ${mat(AB)} (2×2).<br><b>BA is 3×3.</b> Its (2,3) entry is row 2 of B times column 3 of A: ${sumLine(B[1], A.map(q => q[2]))}.` };
     } },
   { id: 'inv2', topic: 'MAT', lesson: 4, b: -0.7, name: 'Inverse of a 2×2 matrix',
     gen(r) {
