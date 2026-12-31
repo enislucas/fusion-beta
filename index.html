@@ -296,14 +296,17 @@ const ratio = (a, b, v, first) => (a < 0 ? (first ? '−' : ' − ') : first ? '
 const rowOp = m => `R₂ ${m > 0 ? '−' : '+'} ${abs1(m)}R₁`, shift = l => (l === 0 ? 'A − 0·I' : `A ${l > 0 ? '−' : '+'} ${abs1(l)}I`); // R₂ + 3R₁, A + 2I
 const factor = l => (l === 0 ? 'λ' : `(λ${minus(l)})`), quad = (t, d) => `λ²${t === 0 ? '' : (t > 0 ? ' − ' : ' + ') + abs1(t) + 'λ'}${minus(-d)}`; // λ² − tλ + d
 const drawn = t => t.replace(/\[([^\[\]|;]+(?:;[^\[\]|;]+)+)\]/g, (_, m) => mat(m.split(';').map(row => row.trim().split(/\s+/)))); // [1 0; 0 0] as a matrix
+/* brackets around one number belong to it: -(5/2) is -5/2 and (-3)/2 is -3/2. Next to another number, as in 2(3/2) or 0-(5/2), they stay: that is a sum or a product, not a number */
+const bare = s => String(s == null ? '' : s).replace(/[−–]/g, '-').replace(/([-+]?)\(\s*([-+]?)\s*((?:\d+\.?\d*|\.\d+)(?:\s*\/\s*(?:\d+\.?\d*|\.\d+))?)\s*\)/g, (m, a, b, x, at, all) => (/[\d.)]/.test(all[at - 1] || '') || /[\d.(+-]/.test(all[at + m.length] || '') ? m : ((a === '-') !== (b === '-') ? '-' : '') + x));
 function parseNum(s) {
-  s = String(s == null ? '' : s).trim().replace(/[−–]/g, '-'); const mix = s.match(/^([-+]?)(\d+)\s+(\d+)\/(\d+)$/); if (mix) return (mix[1] === '-' ? -1 : 1) * (+mix[2] + mix[3] / mix[4]); // 3 1/2 is three and a half
+  s = String(s == null ? '' : s).trim(); if (/[\d.)]\s+[-−–+]?\s*\(|\)\s+[-−–+\d.(]/.test(s)) return NaN; /* 3 (1/2) is a product or a slip, not 3 1/2 */
+  s = bare(s).trim(); const mix = s.match(/^([-+]?)(\d+)\s+(\d+)\/(\d+)$/); if (mix) return (mix[1] === '-' ? -1 : 1) * (+mix[2] + mix[3] / mix[4]); // 3 1/2 is three and a half
   s = s.replace(/\s+/g, '').replace(',', '.');
   if (/^[-+]?(\d+\.?\d*|\.\d+)\/[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) { const [a, b] = s.split('/'); return +a / +b; }
   if (/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return +s;
   return NaN;
 }
-const splitEntries = s => String(s == null ? '' : s).replace(/[()\[\]{}]/g, ' ').replace(/[−–]/g, '-').split(/[,\s]+/).filter(Boolean);
+const splitEntries = s => bare(s).replace(/[()\[\]{}]/g, ' ').split(/[,\s]+/).filter(Boolean);
 const parseVec = s => splitEntries(String(s == null ? '' : s).replace(/;/g, ' ')).map(parseNum);
 const parseMat = s => String(s == null ? '' : s).split(/[;\n]+/).map(r => r.trim()).filter(Boolean).map(r => splitEntries(r).map(parseNum));
 const near = (a, b) => Number.isFinite(a) && Math.abs(a - b) < 1e-6;
@@ -494,7 +497,7 @@ const BANK = PACK ? PACK.BANK : [
       return { html: `Let T: ℝ${SUP[n]} → ℝ${SUP[m]} be the linear transformation T(x) = Ax with A = ${mat(A)}.`,
         steps: [{ label: 'Is T one-to-one (injective)?', type: 'choice', options: YN, ans: k === n ? 'yes' : 'no' },
           { label: `Is T onto ℝ${SUP[m]} (surjective)?`, type: 'choice', options: YN, ans: k === m ? 'yes' : 'no' }],
-        sol: `An echelon form of A has ${k} pivot${k > 1 ? 's' : ''}.<br>One-to-one ⇔ a pivot in every column (${n} columns): ${bold(k === n ? 'yes' : 'no')}.<br>Onto ℝ${SUP[m]} ⇔ a pivot in every row (${m} rows): ${bold(k === m ? 'yes' : 'no')}.` };
+        sol: `An echelon form of A has ${k} pivot${k > 1 ? 's' : ''}.<br>One-to-one ⇔ a pivot in every column (${n} columns): ${bold(k === n ? 'yes' : 'no')}.<br>Onto ℝ${SUP[m]} ⇔ a pivot in every row (${m} rows): ${bold(k === m ? 'yes' : 'no')}.${m === n ? `<br>A is square (${m}×${n}), so the two answers are always the same. Quick check: det A = ${show(Math.round(LA.det(A)))}${k === n ? ' ≠ 0, so both are yes' : ', so both are no'}.` : ''}` };
     } },
   { id: 'stdmat', topic: 'MAP', lesson: 3, b: -1.0, name: 'Standard matrix',
     gen(r) {
@@ -1022,7 +1025,7 @@ function unread(s, raw) {
   const z = t.replace(/\?/g, '0').replace(/\|/g, ' ').replace(s.type === 'list' ? /λ|=|\band\b|\ben\b/g : /$^/, ' '); return (s.type === 'num' ? [parseNum(z)] : parseMat(z).flat()).every(Number.isFinite) ? '' : 'Fusion cannot read this as numbers.';
 }
 
-const api = { tips, unread, others, rngFrom, fixFrom, LA, fmt, show, parseNum, parseVec, parseMat, pairsOf, pairTxt, checkStep, keyOf, answerHtml, hintOf, mat,
+const api = { tips, unread, bare, others, rngFrom, fixFrom, LA, fmt, show, parseNum, parseVec, parseMat, pairsOf, pairTxt, checkStep, keyOf, answerHtml, hintOf, mat,
   TOPICS, BANK, EXTRA, famOf, TFBANK, IRT, pStep, infoStep, gradeOf, Ability, Session, LESSONS, famsThrough, fixedMocks, MOCK_THROUGH,
   defaultCalib, loadCalib, learnDifficulty, replayCalib, VERSION: '0.5.0', PACK };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fusion = api;
@@ -2273,7 +2276,7 @@ function paintGot(it) { // per part: what the picture says instead of the boxes,
   if ($('#fixq')) $('#fixq').onclick = () => { it.open = true; paintGot(it); const e = boxes(0)[0]; if (e) e.focus(); };
 }
 function putStep(s, i, text) { // true: it fitted and is in the boxes
-  if (text == null) return false; const E = boxes(i), num = x => Number.isFinite(F.parseNum(x)), rows = String(text).split(/[;\n]+/).map(r => r.replace(/[()\[\]{}]/g, ' ').trim()).filter(Boolean).map(r => r.split(/[,\s]+/).filter(Boolean)); let v = null;
+  if (text == null) return false; const E = boxes(i), num = x => Number.isFinite(F.parseNum(x)), rows = String(text).split(/[;\n]+/).map(r => F.bare(r).replace(/[()\[\]{}]/g, ' ').trim()).filter(Boolean).map(r => r.split(/[,\s]+/).filter(Boolean)); let v = null;
   if (s.type === 'choice') { const w = String(text).trim().toLowerCase(), o = $$(`input[name=s${i}]`).find(e => e.value.toLowerCase() === w); if (!o) return false; o.checked = true; o.dataset.copy = o.value; return true; }
   if (KT(s)) { let v = null; const t = String(text).trim(); if (KT(s).input === 'cells') { for (const re of [/\s*[;\n]+\s*/, /\s*,\s+/, /[,\s]+/]) { const a = t.replace(/^[(\[]|[)\]]$/g, '').split(re).filter(Boolean); if (a.length === E.length) { v = a.map(x => x.replace(/^.*[=:]\s*/, '')); break; } } } else if (t) v = [KT(s).input === 'code' ? t : t.replace(/\s*\n\s*/g, ' ')]; if (!v) return false; E.forEach((e, k) => { e.value = v[k]; e.dataset.copy = v[k]; e.classList.add('fromph'); e.dispatchEvent(new Event('input')); }); return true; }
   if (s.type === 'order') { const t = String(text).trim(); if (!/^[A-Za-z]([\s,;.>→-]*[A-Za-z]){2,9}$/.test(t) || /[A-Za-z]{2}/.test(t) && !/^[A-G]+$/.test(t)) return false; E[0].value = t; E[0].dataset.copy = t; E[0].classList.add('fromph'); return true; }
