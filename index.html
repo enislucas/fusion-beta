@@ -639,7 +639,7 @@ const BANK = PACK ? PACK.BANK : [
       return { html: `Let y = ${col(y)} and u = ${col(u)}.`,
         steps: [{ label: 'ŷ, the orthogonal projection of y onto Span{u}', type: 'vec', ans: p, w: () => { const yu = LA.dot(y, u), k = yu / LA.dot(y, y); return [[u.map(x => yu * x), 'Divide by u·u too.'], [z, 'This is y − ŷ: the part orthogonal to u.'], [y.map(x => k * x), 'This is u projected onto y.'], [p.map(x => -x), 'Check the sign of y·u.'], [u, 'Multiply u by (y·u)/(u·u).']]; } },
           { label: 'z = y − ŷ, the component of y orthogonal to u', type: 'vec', ans: z, db: 0.1, w: () => [[y.map((x, i) => x + p[i]), 'Subtract ŷ, do not add it.'], [z.map(x => -x), 'This is ŷ − y: the other way around.'], [p, 'This is ŷ itself.'], ...z.map((_, i) => [z.map((x, j) => (i === j ? y[i] + p[i] : x)), `Check entry ${i + 1}.`])] }],
-        sol: `ŷ = ${frac('y·u', 'u·u')} u = ${ratio(LA.dot(y, u), LA.dot(u, u), ' u', true)} = ${bold(vecNum(p))}.<br>z = y − ŷ = ${bold(vecNum(z))}.<br>Check: z·u = 0.` };
+        sol: `<b>First the two dot products:</b><br>y·u = ${sumLine(y, u)}<br>u·u = ${sumLine(u, u)}<br>ŷ = ${frac('y·u', 'u·u')} u = ${ratio(LA.dot(y, u), LA.dot(u, u), ' u', true)} = ${bold(vecNum(p))}.<br>z = y − ŷ = ${bold(vecNum(z))}.<br>Check: z·u = 0.` };
     } },
   { id: 'projplane', topic: 'ORT', lesson: 8, b: 0.5, name: 'Projection onto a plane (orthogonal basis)',
     gen(r) {
